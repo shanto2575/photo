@@ -1,0 +1,2795 @@
+# PRD — Personal Media Storage & Gallery Platform
+
+> **MediaVault** — this file is the **single source of truth** for the project: the complete product requirements (Part 1) followed by the complete implementation plan (Part 2).
+
+---
+
+# Part 1 — Complete PRD
+
+## 1. Project Name
+
+**MediaVault**
+
+### Tagline
+
+**Store. Organize. View. Download.**
+
+---
+
+# 2. Project Overview
+
+MediaVault is a private personal media storage web application inspired by Google Photos.
+
+The main purpose of this application is to allow users to:
+
+* Upload images and videos
+* Select and upload multiple files at once
+* Drag and drop files
+* Store media securely in cloud storage
+* View images in a gallery
+* Play videos directly in the browser
+* Download individual images/videos
+* Select multiple files and download them as a ZIP
+* Create albums
+* Mark media as favorites
+* Search and filter media
+* Delete media
+* Restore deleted media from Trash
+* Monitor storage usage
+
+The application should have a clean, modern, fast, responsive UI.
+
+The application is **private by default**. Users should only be able to access their own media.
+
+---
+
+# 3. Main Objective
+
+Build a simple but powerful personal cloud media library where the user can upload hundreds of images/videos and easily manage them.
+
+The most important user flow is:
+
+```text
+Login
+  ↓
+Dashboard
+  ↓
+Select multiple images/videos
+  ↓
+Upload
+  ↓
+Cloud storage
+  ↓
+Generate thumbnails
+  ↓
+Display in gallery
+  ↓
+View / Organize / Download / Delete
+```
+
+---
+
+# 4. Target Users
+
+The initial version is designed for individual users who want to store their personal:
+
+* Photos
+* Videos
+* Travel memories
+* University photos
+* Family photos
+* Project screenshots
+* Personal recordings
+* Other supported media files
+
+---
+
+# 5. Core Features
+
+## Authentication
+
+* Register
+* Login
+* Logout
+* Session management
+* Protected dashboard
+* User profile
+* Password validation
+* Authentication error handling
+
+Optional:
+
+* Google OAuth
+
+---
+
+# 6. Registration
+
+Registration form:
+
+```text
+Name
+Email
+Password
+Confirm Password
+[ Create Account ]
+```
+
+Validation:
+
+* Name is required
+* Valid email required
+* Password minimum 8 characters
+* Confirm password must match
+* Email must be unique
+
+Show useful validation messages.
+
+---
+
+# 7. Login
+
+Login form:
+
+```text
+Email
+Password
+
+[ Login ]
+
+Forgot Password?
+
+Don't have an account?
+Create Account
+```
+
+After successful login:
+
+```text
+/login
+      ↓
+/dashboard
+```
+
+Unauthenticated users attempting to access protected pages should be redirected to `/login`.
+
+---
+
+# 8. Dashboard
+
+The dashboard is the main page of the application.
+
+## Desktop Layout
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ MediaVault                 Search             Profile       │
+├───────────────┬─────────────────────────────────────────────┤
+│               │                                             │
+│ 📷 Photos     │        Your Media                           │
+│ 🎥 Videos     │                                             │
+│ 📁 Albums     │        [ + Upload Media ]                   │
+│ ❤️ Favorites │                                             │
+│ 🗑 Trash      │                                             │
+│               │        Media Gallery                        │
+│               │                                             │
+│ Storage       │        [IMG] [IMG] [VID] [IMG]              │
+│ ███████░░░    │        [IMG] [VID] [IMG] [IMG]              │
+│ 4.2 / 10 GB   │        [VID] [IMG] [IMG] [IMG]              │
+│               │                                             │
+└───────────────┴─────────────────────────────────────────────┘
+```
+
+---
+
+# 9. Sidebar Navigation
+
+Sidebar items:
+
+```text
+Dashboard
+Photos
+Videos
+Albums
+Favorites
+Trash
+Settings
+```
+
+At the bottom:
+
+```text
+Storage Used
+████████░░░░ 42%
+
+4.2 GB / 10 GB
+```
+
+Logout button should also be available.
+
+---
+
+# 10. Upload System
+
+This is the most important feature of the application.
+
+The user must be able to upload:
+
+### Images
+
+```text
+JPG
+JPEG
+PNG
+WEBP
+GIF
+```
+
+### Videos
+
+```text
+MP4
+MOV
+WEBM
+```
+
+The exact supported formats should be configurable.
+
+---
+
+# 11. Multiple File Upload
+
+The user must be able to select multiple files from the file picker.
+
+Example:
+
+```text
+photo1.jpg
+photo2.jpg
+photo3.png
+video1.mp4
+video2.mov
+```
+
+The user should be able to select many files in one operation.
+
+Do not restrict the UI to one file at a time.
+
+---
+
+# 12. Drag & Drop Upload
+
+Provide a drag-and-drop upload area.
+
+```text
+┌───────────────────────────────────────┐
+│                                       │
+│       Drag & Drop your files          │
+│                 or                    │
+│          [ Select Files ]             │
+│                                       │
+│     Images & Videos Supported         │
+│                                       │
+└───────────────────────────────────────┘
+```
+
+When files are dragged over the area, visually highlight the drop zone.
+
+---
+
+# 13. Upload Preview
+
+Before uploading, show selected files.
+
+Example:
+
+```text
+Selected Files — 5
+
+┌──────┐
+│ IMG  │ photo1.jpg
+└──────┘
+
+┌──────┐
+│ IMG  │ photo2.jpg
+└──────┘
+
+┌──────┐
+│ ▶    │ video.mp4
+└──────┘
+
+[ Cancel ]    [ Upload 5 Files ]
+```
+
+User should be able to remove an individual file from the upload queue before starting the upload.
+
+---
+
+# 14. Upload Progress
+
+Show upload progress for each file.
+
+Example:
+
+```text
+Uploading...
+
+IMG_001.jpg      █████████████ 100% ✓
+IMG_002.jpg      █████████░░░░  75%
+IMG_003.jpg      █████░░░░░░░░  40%
+video.mp4        ██░░░░░░░░░░░  20%
+```
+
+Also show overall progress:
+
+```text
+Uploading 4 of 10 files
+████████░░░░░░░░ 45%
+```
+
+Handle upload failures individually.
+
+Example:
+
+```text
+video.mp4
+Upload failed
+
+[ Retry ]
+```
+
+---
+
+# 15. Cloud Storage
+
+Do not store actual image/video binary data inside MongoDB.
+
+Use cloud storage.
+
+Recommended:
+
+```text
+Cloudinary
+```
+
+Architecture:
+
+```text
+Browser
+   ↓
+Next.js Backend
+   ↓
+Cloudinary
+   ↓
+MongoDB metadata
+```
+
+Cloudinary stores:
+
+* Original media
+* Generated thumbnails
+* Public ID
+* Media URL
+* Resource type
+* File format
+* File size
+* Width
+* Height
+
+MongoDB stores metadata and ownership information.
+
+---
+
+# 16. Media Gallery
+
+The main gallery should use a modern responsive grid.
+
+Example:
+
+```text
+┌────────┬────────┬────────┬────────┐
+│        │        │        │   ▶    │
+│  IMG   │  IMG   │  IMG   │  VIDEO │
+│        │        │        │        │
+├────────┼────────┼────────┼────────┤
+│  IMG   │  ▶     │  IMG   │  IMG   │
+│        │ VIDEO  │        │        │
+└────────┴────────┴────────┴────────┘
+```
+
+Requirements:
+
+* Responsive grid
+* Lazy loading
+* Thumbnail loading
+* Smooth hover effects
+* Video indicator
+* Favorite indicator
+* Selection checkbox
+* Image/video type indicator
+
+---
+
+# 17. Media Card
+
+Each media card should contain:
+
+```text
+Thumbnail
+Checkbox
+Favorite button
+Video indicator if applicable
+```
+
+On hover:
+
+```text
+Select
+Favorite
+```
+
+Do not make the UI visually cluttered.
+
+---
+
+# 18. Image Viewer
+
+When an image is clicked, open a full-screen lightbox.
+
+Features:
+
+```text
+Previous
+Next
+Zoom In
+Zoom Out
+Fullscreen
+Download
+Favorite
+Delete
+Close
+```
+
+Example:
+
+```text
+                    ✕
+          ┌─────────────────────┐
+          │                     │
+          │                     │
+          │       IMAGE         │
+          │                     │
+          │                     │
+          └─────────────────────┘
+
+       ←                         →
+
+       ❤️   ⬇ Download   🗑 Delete
+```
+
+Keyboard support:
+
+```text
+Arrow Left  → Previous
+Arrow Right → Next
+Escape      → Close
+```
+
+---
+
+# 19. Video Player
+
+When a video is clicked, open a video viewer.
+
+Features:
+
+```text
+Play/Pause
+Volume
+Seek
+Fullscreen
+Download
+Favorite
+Delete
+Close
+```
+
+Use a proper HTML5 video player or a suitable React video player component.
+
+---
+
+# 20. Download System
+
+Download is a core feature.
+
+## Single Image Download
+
+Every image should have a download button.
+
+```text
+⬇ Download
+```
+
+Download the original uploaded image, not the thumbnail.
+
+---
+
+# 21. Single Video Download
+
+Every video should have a download button.
+
+The user should receive the original video file.
+
+Example:
+
+```text
+video.mp4
+Original size: 125 MB
+
+[ Download ]
+```
+
+---
+
+# 22. Bulk Download
+
+The user should be able to select multiple media files.
+
+Example:
+
+```text
+✓ IMG_001
+✓ IMG_002
+✓ IMG_003
+✓ VIDEO_001
+
+4 items selected
+
+[ Download 4 Items ]
+```
+
+When multiple files are selected:
+
+```text
+Selected files
+       ↓
+Backend
+       ↓
+Create ZIP
+       ↓
+media.zip
+       ↓
+Browser Download
+```
+
+The ZIP should contain the original files.
+
+Example:
+
+```text
+media.zip
+
+├── IMG_001.jpg
+├── IMG_002.jpg
+├── IMG_003.jpg
+└── VIDEO_001.mp4
+```
+
+For large selections, implement streaming or another memory-efficient ZIP strategy rather than loading all files into server memory at once.
+
+---
+
+# 23. Download Naming
+
+Downloaded single files should preserve their original filename when possible.
+
+For bulk downloads:
+
+```text
+media-2026-08-11.zip
+```
+
+or another meaningful generated filename.
+
+Avoid filename collisions inside ZIP files.
+
+---
+
+# 24. Multi-Select
+
+Users should be able to select multiple media items.
+
+Selection methods:
+
+* Checkbox
+* Click selection
+* Ctrl/Cmd + click where appropriate
+* Select all
+
+When items are selected, show a sticky action toolbar:
+
+```text
+12 items selected
+
+[ Download ]
+[ Add to Album ]
+[ Favorite ]
+[ Delete ]
+[ Cancel ]
+```
+
+---
+
+# 25. Select All
+
+Provide:
+
+```text
+Select All
+```
+
+The selection should apply to the currently displayed/filtered media set.
+
+---
+
+# 26. Albums
+
+Users can create albums.
+
+Example:
+
+```text
+📁 Travel
+📁 University
+📁 Family
+📁 Projects
+📁 Vacation
+```
+
+Create album:
+
+```text
+Album Name
+Description
+
+[ Create Album ]
+```
+
+---
+
+# 27. Add Media to Album
+
+User can:
+
+1. Select media
+2. Click `Add to Album`
+3. Choose album
+
+Example:
+
+```text
+Add 15 items to:
+
+○ Travel
+○ University
+○ Family
+○ Projects
+
+[ Add to Album ]
+```
+
+A media item can belong to multiple albums if desired.
+
+Recommended implementation: use a many-to-many relationship between media and albums.
+
+---
+
+# 28. Album Page
+
+Album page should show:
+
+```text
+Travel
+
+25 items
+
+[ Add Media ]
+
+[IMG] [IMG] [IMG]
+[IMG] [VID] [IMG]
+```
+
+Album actions:
+
+```text
+Rename
+Delete Album
+Add Media
+Download Album
+```
+
+Deleting an album should not automatically delete the media files.
+
+---
+
+# 29. Favorites
+
+Users can mark media as favorite.
+
+Each media item has:
+
+```text
+♡
+```
+
+After clicking:
+
+```text
+❤️
+```
+
+Favorites page shows all favorite media.
+
+---
+
+# 30. Search
+
+Global search should allow users to search their media.
+
+Search by:
+
+* Filename
+* Format
+* Album
+* Date
+
+Example:
+
+```text
+Search: vacation
+
+Results:
+vacation.jpg
+vacation-beach.jpg
+vacation-video.mp4
+```
+
+Search should only return media belonging to the authenticated user.
+
+---
+
+# 31. Filters
+
+Provide filters:
+
+```text
+All
+Images
+Videos
+Favorites
+```
+
+Date filters:
+
+```text
+Today
+This Week
+This Month
+This Year
+Custom Date
+```
+
+Format filters:
+
+```text
+JPG
+PNG
+WEBP
+MP4
+MOV
+WEBM
+```
+
+---
+
+# 32. Sorting
+
+Available sorting:
+
+```text
+Newest First
+Oldest First
+Name A-Z
+Name Z-A
+Largest Size
+Smallest Size
+```
+
+Default:
+
+```text
+Newest First
+```
+
+---
+
+# 33. Media Details
+
+Provide a media details panel.
+
+Example:
+
+```text
+File Name:
+IMG_2026_001.jpg
+
+Type:
+Image
+
+Format:
+JPG
+
+Size:
+8.4 MB
+
+Resolution:
+4032 × 3024
+
+Uploaded:
+August 11, 2026
+
+Album:
+Travel
+```
+
+For videos:
+
+```text
+Duration:
+02:35
+
+Resolution:
+1920 × 1080
+```
+
+---
+
+# 34. Trash
+
+Deleted media should initially go to Trash.
+
+Do not immediately permanently delete the file.
+
+Trash page:
+
+```text
+🗑 Trash
+
+IMG_001.jpg
+IMG_002.jpg
+video.mp4
+```
+
+Actions:
+
+```text
+Restore
+Delete Permanently
+Empty Trash
+```
+
+---
+
+# 35. Restore
+
+User can restore deleted media.
+
+```text
+Trash
+  ↓
+Restore
+  ↓
+Original gallery
+```
+
+---
+
+# 36. Permanent Delete
+
+User can permanently delete media.
+
+Show confirmation:
+
+```text
+Delete permanently?
+
+This action cannot be undone.
+
+[ Cancel ] [ Delete Permanently ]
+```
+
+After confirmation:
+
+* Delete MongoDB record
+* Delete Cloudinary asset
+* Remove from all albums
+* Remove from favorites
+
+---
+
+# 37. Automatic Trash Cleanup
+
+Optional configuration:
+
+Deleted media can be automatically permanently deleted after:
+
+```text
+30 days
+```
+
+This should be configurable.
+
+For MVP, manual trash management is acceptable.
+
+---
+
+# 38. Storage Management
+
+Dashboard should display storage usage.
+
+Example:
+
+```text
+Storage
+
+████████████░░░░░░░░
+
+4.2 GB / 10 GB
+
+42% used
+```
+
+Calculate storage based on original uploaded media size.
+
+Show:
+
+```text
+Images: 2.1 GB
+Videos: 2.1 GB
+Total: 4.2 GB
+```
+
+---
+
+# 39. User Profile
+
+Profile page:
+
+```text
+Avatar
+Name
+Email
+Storage Used
+Account Created
+```
+
+Actions:
+
+```text
+Edit Profile
+Change Password
+Logout
+```
+
+---
+
+# 40. Settings
+
+Settings page:
+
+### Account
+
+```text
+Name
+Email
+Password
+```
+
+### Storage
+
+```text
+Storage Limit
+Storage Used
+```
+
+### Appearance
+
+```text
+Light
+Dark
+System
+```
+
+Default theme should be modern dark/light compatible.
+
+---
+
+# 41. Responsive Design
+
+The application must work properly on:
+
+```text
+Desktop
+Laptop
+Tablet
+Mobile
+```
+
+Mobile navigation should use a drawer/bottom navigation.
+
+Gallery should adapt automatically.
+
+Example:
+
+```text
+Desktop → 5 columns
+Tablet  → 4 columns
+Mobile  → 2 columns
+```
+
+Do not hardcode these exact numbers if responsive CSS can handle the layout naturally.
+
+---
+
+# 42. UI/UX Design
+
+Design goals:
+
+* Modern
+* Minimal
+* Clean
+* Fast
+* Professional
+* Easy to understand
+* Google Photos-inspired interaction patterns without copying branding
+
+Recommended:
+
+```text
+Rounded cards
+Soft shadows
+Subtle animations
+Clean typography
+Consistent spacing
+Responsive grid
+Dark/light theme
+```
+
+Avoid excessive gradients and unnecessary animations.
+
+---
+
+# 43. Loading States
+
+Every async operation should have a proper loading state.
+
+Examples:
+
+```text
+Loading media...
+
+Uploading...
+
+Creating album...
+
+Deleting...
+
+Generating download...
+```
+
+Use skeleton loaders for gallery loading.
+
+---
+
+# 44. Empty States
+
+When there are no media:
+
+```text
+No photos or videos yet.
+
+Upload your first memories.
+
+[ + Upload Media ]
+```
+
+No albums:
+
+```text
+You don't have any albums yet.
+
+[ Create Album ]
+```
+
+No favorites:
+
+```text
+No favorite media yet.
+```
+
+No trash:
+
+```text
+Trash is empty.
+```
+
+---
+
+# 45. Error Handling
+
+Handle:
+
+* Invalid file type
+* File too large
+* Upload failure
+* Cloudinary failure
+* Database failure
+* Network failure
+* Authentication failure
+* Download failure
+* ZIP generation failure
+* Permission errors
+
+Use clear toast notifications.
+
+Example:
+
+```text
+✓ 8 files uploaded successfully
+
+⚠ 2 files failed to upload
+```
+
+---
+
+# 46. File Validation
+
+Validate on both client and server.
+
+Check:
+
+```text
+File type
+File size
+File name
+File count
+```
+
+Never trust client-side validation alone.
+
+Server must validate every upload.
+
+---
+
+# 47. Security Requirements
+
+Security is very important because this is a private media storage system.
+
+Every media request must verify:
+
+```text
+Authenticated User
+        ↓
+Media Owner
+        ↓
+Allow Access
+```
+
+User A must never be able to access User B's media.
+
+Do not rely only on frontend checks.
+
+---
+
+# 48. Authorization
+
+Every protected API endpoint must verify ownership.
+
+Example:
+
+```text
+GET /api/media/:id
+```
+
+Backend must check:
+
+```text
+media.userId === authenticatedUser.id
+```
+
+If not:
+
+```text
+403 Forbidden
+```
+
+or an appropriate not-found response that does not leak resource existence.
+
+---
+
+# 49. Cloudinary Security
+
+Do not expose sensitive Cloudinary credentials to the client.
+
+Keep secrets in environment variables.
+
+Example:
+
+```text
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+```
+
+Never commit `.env` files to GitHub.
+
+---
+
+# 50. Environment Variables
+
+Expected environment configuration:
+
+```text
+MONGODB_URI=
+
+AUTH_SECRET=
+
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+
+NEXT_PUBLIC_APP_URL=
+```
+
+Use `.env.local`.
+
+Provide `.env.example`.
+
+---
+
+# 51. Database Design
+
+## User
+
+```js
+{
+  _id,
+  name,
+  email,
+  passwordHash,
+  avatar,
+  storageUsed,
+  storageLimit,
+  createdAt,
+  updatedAt
+}
+```
+
+---
+
+## Media
+
+```js
+{
+  _id,
+
+  userId,
+
+  type: "image" | "video",
+
+  originalName,
+
+  url,
+
+  thumbnailUrl,
+
+  publicId,
+
+  resourceType,
+
+  format,
+
+  size,
+
+  width,
+
+  height,
+
+  duration,
+
+  isFavorite,
+
+  isDeleted,
+
+  deletedAt,
+
+  createdAt,
+
+  updatedAt
+}
+```
+
+---
+
+## Album
+
+```js
+{
+  _id,
+
+  userId,
+
+  name,
+
+  description,
+
+  coverMediaId,
+
+  createdAt,
+
+  updatedAt
+}
+```
+
+---
+
+## AlbumMedia
+
+Recommended many-to-many structure:
+
+```js
+{
+  _id,
+
+  albumId,
+
+  mediaId,
+
+  createdAt
+}
+```
+
+Add unique constraint:
+
+```text
+albumId + mediaId
+```
+
+to prevent duplicate relationships.
+
+---
+
+# 52. Database Indexes
+
+Add indexes where appropriate.
+
+Recommended:
+
+```text
+Media.userId
+Media.createdAt
+Media.isDeleted
+Media.isFavorite
+Media.type
+Media.originalName
+
+Album.userId
+Album.createdAt
+```
+
+For search, use an appropriate text/search index depending on the database implementation.
+
+---
+
+# 53. API Architecture
+
+Use REST-style API endpoints.
+
+## Auth
+
+```text
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/auth/me
+```
+
+## Media
+
+```text
+GET    /api/media
+POST   /api/media/upload
+GET    /api/media/:id
+PATCH  /api/media/:id
+DELETE /api/media/:id
+```
+
+## Download
+
+```text
+GET  /api/media/:id/download
+POST /api/media/bulk-download
+```
+
+## Bulk
+
+```text
+POST /api/media/bulk-delete
+POST /api/media/bulk-favorite
+POST /api/media/bulk-album
+```
+
+## Albums
+
+```text
+GET    /api/albums
+POST   /api/albums
+GET    /api/albums/:id
+PATCH  /api/albums/:id
+DELETE /api/albums/:id
+POST   /api/albums/:id/media
+DELETE /api/albums/:id/media/:mediaId
+GET    /api/albums/:id/download
+```
+
+## Favorites
+
+```text
+GET   /api/favorites
+PATCH /api/media/:id/favorite
+```
+
+## Trash
+
+```text
+GET    /api/trash
+POST   /api/trash/:id/restore
+DELETE /api/trash/:id
+POST   /api/trash/empty
+```
+
+## Storage
+
+```text
+GET /api/storage
+```
+
+---
+
+# 54. Pagination
+
+Do not load thousands of media items at once.
+
+Use pagination or cursor-based loading.
+
+Example:
+
+```text
+GET /api/media?page=1&limit=40
+```
+
+Recommended default:
+
+```text
+40 media items
+```
+
+Implement infinite scroll or "Load More".
+
+---
+
+# 55. Performance
+
+Important requirements:
+
+* Lazy load images
+* Use thumbnails in gallery
+* Load original image only in viewer/download
+* Do not load full videos in gallery
+* Use optimized Cloudinary transformations
+* Paginate media
+* Avoid unnecessary API requests
+* Use caching where appropriate
+* Use skeleton loading
+* Debounce search
+* Use optimistic UI for simple actions such as favorites where safe
+
+---
+
+# 56. Thumbnail Strategy
+
+Gallery should not use original large files.
+
+Use Cloudinary thumbnails.
+
+Example:
+
+```text
+Original:
+8 MB
+
+Gallery Thumbnail:
+~100–300 KB
+```
+
+When user opens image:
+
+```text
+Thumbnail
+   ↓
+Original/optimized large image
+```
+
+This will significantly improve performance.
+
+---
+
+# 57. Video Thumbnail
+
+For videos, generate or use a video thumbnail.
+
+Gallery card:
+
+```text
+┌──────────────┐
+│              │
+│   VIDEO      │
+│              │
+│      ▶       │
+└──────────────┘
+```
+
+Show duration if available.
+
+```text
+▶ 02:35
+```
+
+---
+
+# 58. Upload Architecture
+
+Recommended upload flow:
+
+```text
+User selects files
+        ↓
+Client validation
+        ↓
+Upload queue
+        ↓
+Authenticated upload request
+        ↓
+Cloudinary upload
+        ↓
+Receive Cloudinary metadata
+        ↓
+Create MongoDB media record
+        ↓
+Update storage usage
+        ↓
+Refresh gallery
+```
+
+If one file fails, other uploads should continue.
+
+---
+
+# 59. Download Architecture
+
+## Single Download
+
+```text
+User clicks Download
+        ↓
+Verify authentication
+        ↓
+Verify media ownership
+        ↓
+Get original media URL
+        ↓
+Return/download file
+```
+
+## Bulk Download
+
+```text
+User selects files
+        ↓
+POST /api/media/bulk-download
+        ↓
+Verify ownership of every selected media
+        ↓
+Collect original files
+        ↓
+Create ZIP efficiently
+        ↓
+Return ZIP download
+```
+
+Do not allow arbitrary external URLs to be passed by the client for download.
+
+---
+
+# 60. Important Bulk Download Security
+
+If user selects:
+
+```text
+mediaId1
+mediaId2
+mediaId3
+```
+
+Backend must verify every ID belongs to the current authenticated user.
+
+Never trust:
+
+```text
+url
+publicId
+cloudinaryUrl
+```
+
+sent directly by the client.
+
+The server should resolve the media records from trusted database records.
+
+---
+
+# 61. File Size Limits
+
+Define configurable maximum file sizes.
+
+Example initial limits:
+
+```text
+Image: 20 MB
+Video: 500 MB
+```
+
+These should be environment/config driven rather than hardcoded throughout the application.
+
+If the storage provider or deployment environment has lower limits, design the upload system accordingly.
+
+---
+
+# 62. Upload Queue
+
+The upload manager should maintain:
+
+```text
+Queued
+Uploading
+Completed
+Failed
+Cancelled
+```
+
+Each item:
+
+```text
+filename
+size
+progress
+status
+error
+```
+
+User should be able to retry failed uploads.
+
+---
+
+# 63. Confirmation Dialogs
+
+Use confirmation dialogs for destructive actions:
+
+```text
+Delete
+Delete Permanently
+Empty Trash
+Delete Album
+```
+
+Do not require confirmation for:
+
+```text
+Favorite
+Unfavorite
+Select
+Filter
+Sort
+```
+
+---
+
+# 64. Toast Notifications
+
+Examples:
+
+```text
+✓ Upload completed
+✓ Added to favorites
+✓ Removed from favorites
+✓ Album created
+✓ Media deleted
+✓ Media restored
+✓ Download started
+
+✕ Upload failed
+✕ Something went wrong
+```
+
+---
+
+# 65. Accessibility
+
+The application should support:
+
+* Keyboard navigation
+* Proper button labels
+* Accessible modal dialogs
+* Focus management
+* Alt text for images where applicable
+* Sufficient contrast
+* Screen-reader-friendly controls
+
+---
+
+# 66. Recommended Tech Stack
+
+## Frontend
+
+```text
+Next.js
+TypeScript
+Tailwind CSS
+shadcn/ui
+Lucide React
+```
+
+## Backend
+
+Prefer Next.js Route Handlers for the first version unless a separate Express API is clearly needed.
+
+```text
+Next.js API / Route Handlers
+```
+
+## Database
+
+```text
+MongoDB
+Mongoose
+```
+
+## Authentication
+
+```text
+Better Auth
+```
+
+## Storage
+
+```text
+Cloudinary
+```
+
+## Deployment
+
+```text
+Vercel
+```
+
+---
+
+# 67. Recommended Project Structure
+
+```text
+media-vault/
+│
+├── app/
+│   ├── (auth)/
+│   │   ├── login/
+│   │   └── register/
+│   │
+│   ├── dashboard/
+│   ├── photos/
+│   ├── videos/
+│   ├── albums/
+│   ├── favorites/
+│   ├── trash/
+│   ├── settings/
+│   │
+│   └── api/
+│       ├── auth/
+│       ├── media/
+│       ├── albums/
+│       ├── favorites/
+│       ├── trash/
+│       └── storage/
+│
+├── components/
+│   ├── layout/
+│   │   ├── Navbar.tsx
+│   │   └── Sidebar.tsx
+│   │
+│   ├── media/
+│   │   ├── MediaGrid.tsx
+│   │   ├── MediaCard.tsx
+│   │   ├── MediaViewer.tsx
+│   │   ├── ImageViewer.tsx
+│   │   ├── VideoPlayer.tsx
+│   │   ├── MediaSelectionToolbar.tsx
+│   │   └── UploadManager.tsx
+│   │
+│   ├── albums/
+│   ├── dashboard/
+│   ├── common/
+│   └── ui/
+│
+├── lib/
+│   ├── mongodb.ts
+│   ├── cloudinary.ts
+│   ├── auth.ts
+│   ├── permissions.ts
+│   └── utils.ts
+│
+├── models/
+│   ├── User.ts
+│   ├── Media.ts
+│   ├── Album.ts
+│   └── AlbumMedia.ts
+│
+├── types/
+│   ├── media.ts
+│   ├── album.ts
+│   └── user.ts
+│
+├── hooks/
+│   ├── useMedia.ts
+│   ├── useUpload.ts
+│   └── useSelection.ts
+│
+├── public/
+│
+├── .env.example
+├── package.json
+└── README.md
+```
+
+---
+
+# 68. Pages
+
+Required pages:
+
+```text
+/
+ /login
+ /register
+
+ /dashboard
+ /photos
+ /videos
+ /albums
+ /albums/[id]
+ /favorites
+ /trash
+ /settings
+```
+
+---
+
+# 69. Home Page
+
+Landing page should be simple.
+
+Hero:
+
+```text
+Your Personal Media Vault
+
+Store your photos and videos.
+Keep your memories organized and accessible.
+
+[ Get Started ]
+[ Login ]
+```
+
+Features section:
+
+```text
+Multiple Uploads
+Secure Storage
+Fast Gallery
+Easy Downloads
+Albums
+Favorites
+```
+
+---
+
+# 70. Dashboard Statistics
+
+Show simple statistics:
+
+```text
+Total Media
+1,248
+
+Photos
+1,030
+
+Videos
+218
+
+Favorites
+84
+
+Storage
+4.2 GB
+```
+
+---
+
+# 71. Recent Uploads
+
+Dashboard should show recently uploaded media.
+
+```text
+Recent Uploads
+
+[IMG] [IMG] [VID] [IMG] [IMG]
+```
+
+Button:
+
+```text
+View All
+```
+
+---
+
+# 72. MVP Development Phases
+
+## Phase 1 — Foundation
+
+Implement:
+
+```text
+Next.js setup
+TypeScript
+Tailwind
+shadcn/ui
+MongoDB
+Authentication
+Project structure
+Environment variables
+```
+
+---
+
+## Phase 2 — Media Upload
+
+Implement:
+
+```text
+Cloudinary
+Single upload
+Multiple upload
+Drag & drop
+Upload queue
+Progress
+Validation
+Error handling
+```
+
+---
+
+## Phase 3 — Gallery
+
+Implement:
+
+```text
+Media grid
+Pagination
+Thumbnails
+Image viewer
+Video player
+Lazy loading
+```
+
+---
+
+## Phase 4 — Download
+
+Implement:
+
+```text
+Single image download
+Single video download
+Multi-select
+ZIP download
+Download authorization
+```
+
+---
+
+## Phase 5 — Organization
+
+Implement:
+
+```text
+Albums
+Favorites
+Search
+Filter
+Sort
+```
+
+---
+
+## Phase 6 — Trash
+
+Implement:
+
+```text
+Soft delete
+Trash
+Restore
+Permanent delete
+Empty trash
+```
+
+---
+
+## Phase 7 — Polish
+
+Implement:
+
+```text
+Responsive UI
+Dark mode
+Skeleton loaders
+Empty states
+Toast notifications
+Animations
+Accessibility
+Performance optimization
+```
+
+---
+
+# 73. Phase 2 / Future Features
+
+These should NOT block MVP.
+
+Possible future features:
+
+```text
+AI image search
+Face grouping
+Object detection
+Duplicate photo detection
+Automatic albums
+Map/location-based organization
+Public share links
+Private share links
+Expiring share links
+Shared albums
+Photo timeline
+Google Photos import
+Google Drive import
+Bulk export
+Storage plans
+Payment/subscription
+Admin dashboard
+```
+
+---
+
+# 74. Out of Scope for MVP
+
+Do not implement initially:
+
+```text
+Social feed
+Comments
+Likes from other users
+Messaging
+Public profiles
+Photo editing
+Advanced AI
+Face recognition
+Payment system
+Subscription system
+Complex admin dashboard
+```
+
+Focus on personal media storage.
+
+---
+
+# 75. Non-Functional Requirements
+
+## Performance
+
+* Gallery should load quickly
+* Use thumbnails
+* Lazy load media
+* Paginate large collections
+* Avoid unnecessary rerenders
+
+## Security
+
+* Authentication required
+* Authorization required
+* User ownership verification
+* Secure environment variables
+* Server-side validation
+* Secure download endpoints
+
+## Reliability
+
+* Failed uploads should be retryable
+* One failed upload should not cancel the entire queue
+* Database errors should be handled gracefully
+
+## Scalability
+
+Architecture should allow the media collection to grow from:
+
+```text
+100 files
+→ 1,000 files
+→ 10,000+ files
+```
+
+without loading everything into memory at once.
+
+---
+
+# 76. Acceptance Criteria
+
+The project is considered complete when:
+
+### Authentication
+
+* [ ] User can register
+* [ ] User can login
+* [ ] User can logout
+* [ ] Protected routes work
+* [ ] Users cannot access another user's data
+
+### Upload
+
+* [ ] User can upload one image
+* [ ] User can upload multiple images
+* [ ] User can upload videos
+* [ ] User can mix images and videos
+* [ ] Drag & drop works
+* [ ] Upload progress works
+* [ ] Failed uploads can be retried
+* [ ] Invalid files are rejected
+
+### Gallery
+
+* [ ] Uploaded media appears automatically
+* [ ] Images display as thumbnails
+* [ ] Videos display thumbnails
+* [ ] Images open in viewer
+* [ ] Videos play in player
+* [ ] Pagination/infinite loading works
+
+### Download
+
+* [ ] Single image can be downloaded
+* [ ] Single video can be downloaded
+* [ ] Multiple media can be selected
+* [ ] Multiple media can be downloaded as ZIP
+* [ ] Downloads contain original files
+* [ ] Download authorization is enforced
+
+### Organization
+
+* [ ] Albums can be created
+* [ ] Media can be added to albums
+* [ ] Albums can be renamed
+* [ ] Albums can be deleted
+* [ ] Favorites work
+* [ ] Search works
+* [ ] Filter works
+* [ ] Sorting works
+
+### Trash
+
+* [ ] Media can be moved to Trash
+* [ ] Media can be restored
+* [ ] Media can be permanently deleted
+* [ ] Empty Trash works
+
+### UI
+
+* [ ] Desktop responsive
+* [ ] Tablet responsive
+* [ ] Mobile responsive
+* [ ] Loading states exist
+* [ ] Empty states exist
+* [ ] Error states exist
+* [ ] Toast notifications work
+* [ ] Dark/light mode works
+
+---
+
+# 77. Important Development Rules for OpenCode
+
+When implementing this PRD:
+
+1. Use **TypeScript** throughout the project.
+2. Use reusable components.
+3. Do not put large amounts of logic directly inside page components.
+4. Separate database, authentication, storage, and authorization logic.
+5. Validate all user input on the server.
+6. Never expose Cloudinary API secrets to the client.
+7. Never trust media URLs or public IDs supplied directly by the client.
+8. Always verify media ownership before viewing, modifying, deleting, or downloading.
+9. Do not store binary media inside MongoDB.
+10. Use Cloudinary for media storage.
+11. Use thumbnails for gallery rendering.
+12. Use original media only when viewing/downloading the original.
+13. Implement pagination for media.
+14. Make bulk operations safe and efficient.
+15. Do not load all selected files into server memory for large ZIP downloads if a streaming approach is possible.
+16. Keep components small and reusable.
+17. Use proper loading, error, and empty states.
+18. Make the UI responsive.
+19. Do not hardcode secrets or credentials.
+20. Create `.env.example`.
+21. Create a complete README with setup instructions.
+22. Keep the code production-oriented rather than using mock data.
+23. Do not leave major features as TODO placeholders.
+24. If an implementation decision is ambiguous, choose the simplest secure production-ready approach.
+25. After implementation, check the project for TypeScript errors, lint errors, broken imports, missing environment variables, and obvious runtime issues.
+
+---
+
+# 78. Final Product Flow
+
+The final user experience should look like:
+
+```text
+                    MediaVault
+                        │
+                        ▼
+                 Register / Login
+                        │
+                        ▼
+                    Dashboard
+                        │
+              ┌─────────┴─────────┐
+              ▼                   ▼
+        Upload Media          Browse Media
+              │                   │
+              ▼                   ▼
+       Multiple Files        Gallery Grid
+              │                   │
+              ▼          ┌────────┼────────┐
+        Cloudinary        ▼        ▼        ▼
+              │         Image    Video   Select
+              ▼           │        │        │
+        MongoDB Meta       ▼        ▼        ▼
+              │         Viewer   Player   Actions
+              │                    │        │
+              └────────────────────┼────────┘
+                                   ▼
+                         Download / Favorite
+                         Album / Delete
+                                   │
+                                   ▼
+                                 Trash
+                                   │
+                            ┌──────┴──────┐
+                            ▼             ▼
+                         Restore     Permanent Delete
+```
+
+# 79. Primary Success Metric
+
+The most important goal is:
+
+> **A user should be able to select a large number of photos/videos, upload them easily, see them in a beautiful gallery, and download them individually or together without confusion.**
+
+The application should feel **simple like Google Photos**, while remaining focused specifically on personal image/video storage.
+
+---
+
+---
+
+# Part 2 — Complete Implementation Plan
+
+> **Binding usage rules for all future sessions:**
+> 1. Always read `PRD.md` before starting work.
+> 2. Follow the implementation plan in order.
+> 3. Complete the phases sequentially unless there is a technical reason not to.
+> 4. Mark completed tasks with `[x]`.
+> 5. Keep incomplete tasks as `[ ]`.
+> 6. Update `PRD.md` whenever any implementation decision changes the plan.
+> 7. Do not silently skip requirements from the PRD.
+> 8. Do not remove requirements without user approval.
+> 9. Before starting a new phase, check the current status in `PRD.md`.
+> 10. After completing a phase, update its checklist and implementation status in `PRD.md`.
+
+---
+
+## Architecture Decisions (confirmed with user)
+
+| Decision | Choice | Rationale |
+|---|---|---|
+| Framework | Next.js (App Router) + TypeScript + Tailwind + shadcn/ui | Per PRD §66 |
+| Authentication | Better Auth (Mongoose adapter), session cookies | PRD §66; middleware route protection |
+| Database | MongoDB + Mongoose (User/Media/Album/AlbumMedia) | PRD §51 |
+| Storage | Cloudinary, **signed direct upload** from browser | Server signs each file; browser uploads bytes straight to Cloudinary — handles 500 MB videos and works on Vercel serverless (proxy bodies limited to ~4.5 MB). No secrets exposed. |
+| Delivery | Cloudinary `authenticated` delivery + server-signed URLs (`sign_url`, `expires_at`) | Defense-in-depth: even a leaked URL is useless; API-level ownership checks always enforced |
+| Upload verification | Client sends only `publicId`; server re-fetches authoritative metadata from Cloudinary admin API and verifies `media-vault/<userId>/` folder prefix | Client-supplied metadata is never trusted (PRD §60, §77.7) |
+| Bulk download | `archiver` streaming ZIP; each file streamed from Cloudinary into the archive | Never loads all files into server memory (PRD §22, §59) |
+| Pagination | Page-based `GET /api/media?page=1&limit=40` + infinite scroll | PRD §54 |
+| Theme | `next-themes` + shadcn dark/light/system | PRD §40 |
+| Config | `.env.local` + `.env.example`; upload limits, storage limit, trash retention all env-driven | PRD §50, §61 |
+
+### Environment Variables
+
+```text
+MONGODB_URI=
+AUTH_SECRET=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+NEXT_PUBLIC_APP_URL=
+# Optional / configurable limits
+MAX_IMAGE_SIZE_MB=20
+MAX_VIDEO_SIZE_MB=500
+MAX_FILES_PER_BATCH=50
+STORAGE_LIMIT_GB=10
+TRASH_RETENTION_DAYS=30
+```
+
+### Cloudinary Conventions
+
+* Folder per user: `media-vault/<userId>/`
+* Upload type: `authenticated` (private by default)
+* Thumbnails — images: `w_400,c_fill,q_auto,f_auto`; videos (poster): `w_400,c_fill,so_0.5`
+* Signed URLs default ~30-day expiry, regenerated per request
+
+---
+
+## [x] Phase 1 — Project Setup
+
+**Objective:** Scaffold a production-ready Next.js + TypeScript + Tailwind + shadcn/ui app with the full folder structure and theme/toast infrastructure.
+
+**Tasks**
+- [x] `create-next-app` (TypeScript, Tailwind, App Router, ESLint)
+- [x] `npx shadcn@latest init` (Radix base, Nova preset) + base `ui/` primitives (button, dialog, alert-dialog, input, dropdown-menu, sonner, skeleton, checkbox, badge, sheet, label, select, tooltip, separator, progress, card, avatar, tabs, switch, scroll-area, slider, textarea, popover, radio-group)
+- [x] Install runtime deps: `better-auth`, `mongoose`, `cloudinary`, `archiver`, `@types/archiver`, `next-themes`, `lucide-react`, `sonner`
+- [x] Folder skeleton: `app/(auth)/login`, `app/(auth)/register`, `app/dashboard`, `app/photos`, `app/videos`, `app/albums/[id]`, `app/favorites`, `app/trash`, `app/settings`, `app/profile`, `app/api/*`, `components/{layout,media,albums,dashboard,common,ui}`, `lib/`, `models/`, `hooks/`, `types/`
+- [x] `.env.example` + `.gitignore` (`.env*` ignored, `!.env.example`) + `README.md` (setup, scripts, structure)
+- [x] Root layout: `ThemeProvider` (next-themes), `Toaster` (sonner), `TooltipProvider`, MediaVault metadata
+- [x] Dark/light CSS variable tokens in `globals.css` (shadcn neutral theme, default `system`), minimal landing page at `/`
+
+**Files to create/modify:** `package.json`, `app/layout.tsx`, `app/globals.css`, `components.json`, `.env.example`, `.gitignore`, `README.md`, `lib/utils.ts`
+
+**Database changes:** none · **API changes:** none
+
+**Dependencies:** next, react, typescript, tailwindcss, shadcn/ui, lucide-react, next-themes
+
+**Implementation details:** Tailwind v4 CSS-var theming; `.light`/`.dark` token sets; base `LayoutShell` with responsive sidebar/mobile-nav containers (filled in later phases).
+
+**Testing requirements:** `npm run build` passes; dev server boots; theme toggle renders both modes.
+
+**Acceptance criteria:** Clean scaffold; consistent folder structure; theme + toast infrastructure wired; `.env.example` matches §50 vars.
+
+## [x] Phase 2 — Authentication
+
+**Objective:** Register/login/logout/session with Better Auth (MongoDB adapter), protected routes, profile page.
+
+**Implementation decisions (update to plan):**
+- Better Auth `mongodbAdapter` (uses the native `mongodb` driver; `lib/mongodb.ts` caches a `MongoClient`/`Db`). Custom `User` fields `storageUsed` / `storageLimit` configured via `additionalFields`.
+- Client hooks come from `better-auth/react` (the plain `better-auth/client` `useSession` returns a nanostores atom, not a React hook).
+- Next.js 16: route protection uses `proxy.ts` (renamed `middleware`, Node runtime) with `getSessionCookie` for optimistic checks; the `(app)` route-group layout performs the authoritative `auth.api.getSession` check. This adds a route group `app/(app)/` wrapping the protected pages (deviation from PRD §67 flat layout — URLs unchanged).
+- Logout/sign-out endpoint enforces CSRF (403 without matching `Origin`) — verified working from the browser flow.
+- Verified end-to-end: register (auto session), duplicate email 422, wrong password 401, login, logout, `/api/auth/me`, proxy redirects `/dashboard`→`/login` (no cookie) and `/login`→`/dashboard` (with cookie), `storageUsed`/`storageLimit` persisted.
+
+**Tasks**
+- [x] Better Auth config in `lib/auth.ts` with MongoDB adapter; custom `User` fields `storageUsed`, `storageLimit`
+- [x] Route handler `app/api/auth/[...all]/route.ts`
+- [x] `proxy.ts` (Next 16 middleware): unauthenticated users redirected to `/login`; authenticated guests redirected away from `/login`/`/register`
+- [x] Register page: name/email/password/confirm; client + server validation; unique-email error; success → `/dashboard`
+- [x] Login page: email/password; error handling; "Forgot Password?" (MVP: non-functional link); "Create Account" link
+- [x] Logout button (sidebar + mobile nav + profile); `GET /api/auth/me`
+- [x] Profile page: avatar (initials), name, email, storage used, account created, edit name, change password
+- [x] `lib/auth-client.ts` client hooks (`better-auth/react`)
+
+**Files:** `lib/auth.ts`, `lib/auth-client.ts`, `proxy.ts`, `app/api/auth/[...all]/route.ts`, `app/(auth)/login/page.tsx`, `app/(auth)/register/page.tsx`, `app/(app)/profile/page.tsx`, `components/layout/{AppShell,Sidebar,SidebarNav,MobileNav,StorageWidget,ThemeToggle,UserMenu,nav-items}.tsx`, `components/auth/AuthCard.tsx`
+
+**Database changes:** `user`, `session`, `account`, `verification` collections; unique email index; `storageUsed`/`storageLimit` fields on `user`.
+
+**API changes:** Better Auth endpoints under `/api/auth/*` + `GET /api/auth/me`.
+
+**Dependencies:** better-auth, mongodb (driver via adapter), server-only
+
+**Implementation details:** Session cookie auth; Better Auth handles password hashing; auth errors mapped to readable toasts/form messages; protected layout redirects via middleware (cookie check) with server-side re-verification in APIs.
+
+**Testing requirements:** Register (all validation cases), login (wrong password), logout, direct URL access to `/dashboard` while logged out.
+
+**Acceptance criteria:** PRD §76 Authentication checklist complete.
+
+## [x] Phase 3 — Database
+
+**Objective:** Mongoose models + indexes + cached connection lifecycle.
+
+**Implementation decisions (update to plan):**
+- No Mongoose `User` model: Better Auth owns the `user` collection (MongoDB adapter). Users are handled through `lib/auth.ts` (`additionalFields`) and a typed `UserRecord` in `types/user.ts`; storage-usage updates will go through collection access in later phases.
+- Search uses a compound index `{ userId, originalName }` with a case-insensitive, regex-escaped substring match instead of MongoDB `$text` (predictable prefix/partial filename search; `$text` only matches whole tokens). Index list otherwise follows PRD §52.
+- Verified against real MongoDB via a throwaway smoke script: CRUD on `Media`/`Album`, index sync, and the unique `{albumId, mediaId}` constraint on `AlbumMedia`.
+
+**Tasks**
+- [x] `lib/mongoose.ts`: cached connection (globalThis pattern), graceful error handling
+- [x] `models/Media.ts` per PRD §51 (type, originalName, url, thumbnailUrl, publicId unique, resourceType, format, size, width, height, duration, isFavorite, isDeleted, deletedAt + timestamps)
+- [x] `models/Album.ts` (userId, name, description, coverMediaId + timestamps)
+- [x] `models/AlbumMedia.ts` (albumId, mediaId, unique `{albumId, mediaId}` index)
+- [x] Indexes: `Media {userId, isDeleted, createdAt}`, `Media {userId, originalName}`, `Media.publicId` unique, `Media.type`, `Media.isFavorite`, `Media.isDeleted`; `Album {userId, createdAt}`; `AlbumMedia` unique pair + `mediaId`
+- [x] `types/media.ts`, `types/album.ts`, `types/user.ts`
+- [x] `lib/serialize.ts` (Mongoose doc → client-safe DTO)
+
+**Files:** `lib/mongodb.ts`, `models/{User,Media,Album,AlbumMedia}.ts`, `types/*.ts`
+
+**Database changes:** collections + indexes (above).
+
+**API changes:** none
+
+**Implementation details:** Mongoose lean queries where read-only; serialization helpers for `_id`/dates → client-safe shapes.
+
+**Testing requirements:** Connect against real `MONGODB_URI`; CRUD smoke on each model; AlbumMedia duplicate insert rejected.
+
+**Acceptance criteria:** Models persist correctly; unique constraint enforced; indexes created; no client-side DB access.
+
+## [ ] Phase 4 — Cloudinary Integration
+
+**Objective:** Server-side Cloudinary lib: upload signing, metadata fetch, signed authenticated URLs, thumbnail transformations.
+
+**Status: BLOCKED — account permission issue (user must resolve in Cloudinary Console).**
+
+**Implementation decisions (update to plan):**
+- Upload signing must use the minimal param set: Cloudinary signs all request params **except** `api_key`, `cloud_name`, `file`, `resource_type`, `signature`. Including `resource_type` in the signature string → "Invalid Signature". Verified against the real API.
+- Signature algorithm: `sha256` (SDK defaults to sha1; modern accounts reject sha1). `timestamp` computed manually (`Math.floor(Date.now()/1000)` — typed SDK's `utils.timestamp` is not declared in `<types>`), passed to `sign_request`.
+- Verified smoke results (throwaway scripts, since removed): signature accepted; signed URL renders 200 and an already-expired URL is rejected (401); `fetchResource` + `destroyAsset` verified against a real uploaded asset; thumb transform URL renders.
+- **BLOCKER:** every `create` action on this account returns `403 "Request forbidden due to missing permissions (actions=[create])"` (env `prodenv:6582ca292fe78d89e930e4e2b729bc`) — both direct browser-upload endpoint and server-side `uploader.upload_stream`. Admin read (list/resources) works. This is an account-level plan/security restriction, not code. User must trigger it in the Cloudinary Console (enable uploads / unrestricted API key / account plan). Phases 5–11 depend on this.
+
+**Tasks**
+- [x] `lib/cloudinary.ts` configured from `CLOUDINARY_*` env (`server-only`; secret never exposed)
+- [x] `createUploadSignature({ folder, resourceType, publicId, eager })` — verified accepted by Cloudinary (blocked only by account create permission)
+- [x] `fetchResource(publicId)` via admin API — returns bytes/format/width/height/duration/createdAt
+- [x] `getSignedMediaUrl(publicId, { resourceType, transformation, expiresIn })` — `sign_url` + `expires_at`; verified renders + expires
+- [x] Thumbnail helpers: `imageThumbUrl` (`w_400,c_fill,q_auto,f_auto`), `videoPosterUrl` (`w_400,c_fill,so_0.5`)
+- [x] Folder convention `mediaFolder(userId)` → `media-vault/<userId>/`
+- [x] `destroyAsset(publicId, resourceType)` — verified removal
+- [ ] Re-run full smoke (sign → upload → fetch → signed URL → expiry → destroy) once account allows `create`
+
+**Files:** `lib/cloudinary.ts`, `lib/config.ts` (limits from env)
+
+**API changes:** none (internal)
+
+**Dependencies:** cloudinary
+
+**Implementation details:** Uploads use `type: "authenticated"`; signed URLs ~30-day expiry, regenerated per fetch; publicId originates from server (random suffix), never client-chosen paths.
+
+**Testing requirements:** Signature accepted by Cloudinary; signed URL renders then fails after forced short expiry; resource fetch returns size/dimensions.
+
+**Acceptance criteria:** No secrets in client bundle; URLs expire; assets private by default.
+
+## [ ] Phase 5 — Media Upload System
+
+**Objective:** Full signed direct-upload flow + queue UI with multi-select, drag & drop, per-file progress, retry.
+
+**Status: code complete; end-to-end verification blocked by Phase 4 Cloudinary `create` permission (user resolving).**
+
+**Implementation decisions (update to plan):**
+- Signing happens per file at upload time (fresh signature; never reused); `count` in the sign request = current non-cancelled queue size (enforced `1..maxFilesPerBatch` server-side).
+- Queue processes files **sequentially** (one active XHR; deterministic per-file progress; `batchBusy`/`overall` across the batch). XHR chosen over `fetch` for `upload.onprogress` events; abort support per item.
+- Progress semantics: XHR progress maps 0–90%; 100% only after `/api/media` registration succeeds (a stray orphan publicId on Cloudinary would otherwise feel "done").
+- Client-side validation mirrors the server exactly (extension → type, per-type size limits, batch ≤ 50); invalid files enter the queue pre-failed with a message; one failure never blocks the queue.
+- `lib/storage.ts` added: atomic `$inc` on `user.storageUsed` via the native driver (matches the Phase 3 "no Mongoose User model" decision).
+- Toasts fire from a `useEffect` on completed/failed delta (just moved out of render due to the `react-hooks/refs` rule added in this Next/ESLint setup).
+
+**Tasks**
+- [x] `POST /api/media/upload/sign`: session-gated; validates originalName (non-empty), size (positive), count (1..50); maps extension → resourceType against supported formats (415 unsupported); enforces per-type size limits (413); returns `{ signature }` with `cloud_name/api_key/timestamp/signature/folder/public_id/resource_type/type`
+- [x] `POST /api/media` (dedicated `app/api/media/route.ts`): body `{ publicId, type }` only → folder-prefix check `media-vault/<userId>/` (403) → `fetchResource` (404 if absent) → requires `type: "authenticated"` (403) → duplicate publicId (409) → create Media record → `$inc` `storageUsed`
+- [x] `hooks/useUpload.ts`: queue manager — states `queued/uploading/completed/failed/cancelled`; per-item `{ file, progress, error, media }`; overall progress; retry per item + retry all; remove; clear completed; `onUploaded` callback
+- [x] `components/media/UploadManager.tsx`: multi-file picker, drag & drop with visual highlight, type-icon/name/size rows, per-file progress, overall progress bar, retry/remove, `✓ N uploaded` / `⚠ N failed` toasts
+- [ ] End-to-end verify (single image; many images; videos; mixed; DnD; over-limit rejected; retry after forced network failure; `storageUsed` increments) — once Cloudinary `create` is enabled
+- [ ] Mount `UploadManager` on `/dashboard` (Phase 6 page shells)
+
+**Files:** `app/api/media/upload/sign/route.ts`, `app/api/media/route.ts` (POST), `components/media/UploadManager.tsx`, `hooks/useUpload.ts`, `lib/config.ts`
+
+**Database changes:** none new (Media + User.storageUsed updates).
+
+**API changes:** `POST /api/media/upload/sign`, `POST /api/media`.
+
+**Implementation details:** Browser uploads bytes directly to Cloudinary via XHR (progress events) using server-signed params; server resolves all metadata from Cloudinary admin API, not the client.
+
+**Testing requirements:** Single image; many images; videos; mixed; drag & drop; large file within limit; unsupported type rejected; forced network failure → retry works; storageUsed increments correctly.
+
+**Acceptance criteria:** PRD §76 Upload checklist complete.
+
+## [x] Phase 6 — Gallery
+
+**Objective:** Fast responsive grid with thumbnails, lazy loading, pagination/infinite scroll.
+
+**Implementation decisions (update to plan):**
+- Thumbnails are NEVER persisted: `serializeMedia` regenerates signed URLs per fetch — `url` = original (signed), `thumbnailUrl` = `imageThumbUrl`/`videoPosterUrl` (signed). `Media.thumbnailUrl` DB field demoted to plain `default: ""` (kept for posterity; the POST route's `thumbnailUrl: ""` previously violated Mongoose `required` — caught by the seed script).
+- Cloudinary signs URLs with the modern `s--…--` path segment (not `expires=` query param) — verified against the real account.
+- Search: escaped, case-insensitive regex on `originalName` (compound index `{userId, originalName}` supports prefix scans); verified `search=vacation` matches 2 of 4 candidates.
+- "Select all" toggles all **loaded** items (infinite-scroll sets grow naturally); full-filter-set selection is deferred to Phase 9 where the selection bar needs it (documented in Phase 9).
+- Favorite toggle endpoint delivered early here (`POST /api/media/[id]/favorite`) since the grid needs it (Phase 8 will not re-add it).
+- The new `react-hooks/set-state-in-effect` ESLint rule flags async fetch-in-effect; targeted disable with justification comment in `useMedia.ts`.
+- Seed/verify tooling lives in `scripts/` (tsx + stub tsconfig with a `server-only` shim + `load-env.ts` for CRLF-safe `.env.local`): `seed-media.ts`, `clean-seed.ts`, `test-api.ps1`, `test-pages.ps1`. All seed data cleaned after tests.
+
+**Tasks**
+- [x] `GET /api/media` (added to `app/api/media/route.ts`): session-scoped, `isDeleted: false`; params `page`/`limit` (default 40, clamp 1..100), `type`, `format`, `dateFrom`/`dateTo` (ISO), `favorite`, `search` (regex-escaped, case-insensitive), `sort` whitelist (newest/oldest/name-asc/name-desc/size-desc/size-asc); response `{ items, total, page, limit, hasMore }`
+- [x] `components/media/{MediaGrid,MediaCard,MediaSkeletonGrid,EmptyState}.tsx`: responsive auto-fill grid, `<img loading="lazy" decoding="async">`, hover overlay with select checkbox + favorite heart, video badge with duration, skeleton loaders, PRD §44 empty states
+- [x] `hooks/useMedia.ts`: filters-keyed refetch, IntersectionObserver infinite scroll (600px rootMargin), optimistic favorite toggle w/ rollback, `prepend` for fresh uploads, `refresh`
+- [x] Page shells: `/dashboard` (welcome, 4 stat cards, storage card, recent-uploads gallery `pageSize=12`), `/photos` (`type=image`), `/videos` (`type=video`) — all 200 verified
+- [x] Verified against dev DB via seed + API test suite (15 assertions): totals exclude trash, type/favorite/search filters, all 6 sorts, pagination `hasMore`, date range, signed thumbnails, favorite toggle round-trip, 401 unauthenticated
+
+**Files:** `app/api/media/route.ts` (GET), `components/media/{MediaGrid,MediaCard}.tsx`, `hooks/useMedia.ts`, `app/dashboard/*`, `app/photos/page.tsx`, `app/videos/page.tsx`
+
+**Database changes:** none
+
+**API changes:** `GET /api/media` with filters/sort/pagination.
+
+**Implementation details:** Thumbnails only in grid; originals fetched on viewer/download; filters + sort combined in one query; `total` enables "Select All" semantics on filtered set.
+
+**Testing requirements:** 500+ items scroll smoothly; thumbnails lazy; filters/sort round-trip via URL; empty state renders.
+
+**Acceptance criteria:** PRD §76 Gallery checklist complete.
+
+## [x] Phase 7 — Image Viewer & Video Player
+
+**Objective:** Fullscreen media viewing with navigation, zoom, playback, details, keyboard support.
+
+**Implementation decisions (update to plan):**
+- Soft-delete endpoint `DELETE /api/media/:id` delivered here (viewer's trash button needs it per PRD §18/§19); it sets `isDeleted`+`deletedAt` and decrements `storageUsed` (restore re-adds — Phase 11). Full trash UI in Phase 11.
+- **Bug found & fixed:** Better Auth's mongodbAdapter stores `user._id` as **ObjectId** (verified against dev DB). `lib/storage.ts` initially matched on string `_id` → silent no-op (`$inc` never applied). Now casts via `ObjectId(userId)`; verified `storageUsed` decrements through the API.
+- `user.storageUsed` seen through `getSession`/`me` reflects the fresh DB value (session user is re-read per request); earlier "0" readings were the pre-fix no-op, not caching.
+- Download in viewer is a native `<a href=item.url download>` for now (original is a signed URL); the ZIP/system lives in Phase 8.
+- `ConfirmDialog` (components/common) added early — viewer trash confirmation (destructive variant class + AlertDialog).
+- Keyboard shortcuts live in `useMediaViewer` (←/→/Esc, global listener); initial focus on close button. Fullscreen handled via Fullscreen API per stage (image pan/zoom + fullscreen; video container + video).
+- Media details panel per PRD §33 (album row shows "—" until Phase 9).
+
+**Tasks**
+- [x] `hooks/useMediaViewer.ts`: index state machine over the media set, prev/next wrap-around, keyboard `←`/`→`/`Esc`, `replaceItem` (favorite updates inside viewer)
+- [x] `components/media/MediaViewer.tsx`: fullscreen dialog, header (name + index/count + close), prev/next footer bar, favorite/download/details/trash actions, ConfirmDialog for trash
+- [x] `ImageViewer.tsx`: preloads thumbnail → swaps to full original on load; zoom steps 1–4.5 via buttons/double-click/wheel; drag pan when zoomed; fullscreen toggle
+- [x] `VideoPlayer.tsx`: custom controls — play/pause, seek slider, time readout (fallback to stored duration), mute, fullscreen; poster = `thumbnailUrl`
+- [x] `MediaDetails.tsx`: file name, type, format, size, resolution, uploaded date, duration (videos), album placeholder
+- [x] `DELETE /api/media/:id` soft delete + `storageUsed` decrement
+- [x] Wired into GalleryPage (`onOpen`→viewer, favorite sync via `replaceItem`, delete removes + closes)
+- [x] Verified: soft delete hides from gallery, storageUsed decrements (`-204800` for 3 seeded deletions incl. earlier run), viewer present in pages, typecheck/lint/build clean
+
+**API changes:** none
+
+**Implementation details:** Viewer receives item + index + set; original file URL fetched server-signed at open time.
+
+**Testing requirements:** Image and video open; prev/next; zoom; fullscreen; keyboard nav; Esc closes; details correct.
+
+**Acceptance criteria:** Viewer/player fully functional and accessible (PRD §18, §19, §65).
+
+## [ ] Phase 8 — Download System
+
+**Objective:** Single + bulk ZIP downloads with strict per-item ownership verification.
+
+**Tasks**
+- [ ] `GET /api/media/:id/download`: ownership check → signed original URL → redirect; preserve original filename (`Content-Disposition` attachment)
+- [ ] `POST /api/media/bulk-download`: resolve every ID from DB, verify **all** belong to user (else 403/404; never trust client URLs/publicIds) → stream ZIP with `archiver`, each file piped from Cloudinary URL → `media-YYYY-MM-DD.zip`; collision-safe names (`IMG.jpg`, `IMG (1).jpg`)
+- [ ] `components/media/MediaSelectionToolbar.tsx`: sticky bar — count, Download, Add to Album, Favorite, Delete, Cancel; "Select All" applies to current filtered set
+- [ ] `hooks/useSelection.ts`: checkbox + Ctrl/Cmd-click selection
+
+**Files:** `app/api/media/[id]/download/route.ts`, `app/api/media/bulk-download/route.ts`, `components/media/MediaSelectionToolbar.tsx`, `hooks/useSelection.ts`
+
+**Database changes:** none
+
+**API changes:** download endpoints (PRD §53).
+
+**Dependencies:** archiver
+
+**Implementation details:** `archiver` streams each remote file through the archive to the `Response` body — no full-file buffering (PRD §22, §59, §77.15).
+
+**Testing requirements:** Single image/video download original; ZIP contains originals with correct names; duplicate names de-duplicated; foreign `mediaId` rejected; empty selection rejected; large selection memory stays bounded.
+
+**Acceptance criteria:** PRD §76 Download checklist complete.
+
+## [ ] Phase 9 — Albums & Favorites
+
+**Objective:** Organization via albums (many-to-many) and favorites.
+
+**Tasks**
+- [ ] Albums CRUD API: `GET/POST /api/albums`, `GET/PATCH/DELETE /api/albums/:id`, `POST /api/albums/:id/media`, `DELETE /api/albums/:id/media/:mediaId`, `GET /api/albums/:id/download` (ZIP, reusing Phase 8 logic)
+- [ ] Create/rename album dialogs; album grid + card with cover thumb; album page (name, description, count, add media, download album, rename, delete — media preserved, PRD §28)
+- [ ] Add-to-album dialog from selection toolbar (radio list of user's albums)
+- [ ] Favorites: `PATCH /api/media/:id/favorite`, `GET /api/favorites`, heart toggle on card/viewer/toolbar; favorites page
+- [ ] AlbumMedia unique constraint prevents duplicate membership
+
+**Files:** `app/api/albums/**`, `components/albums/{AlbumGrid,AlbumCard,CreateAlbumDialog,AddToAlbumDialog,AlbumActions}.tsx`, `app/albums/page.tsx`, `app/albums/[id]/page.tsx`, `app/favorites/page.tsx`, `app/api/media/[id]/favorite/route.ts`, `app/api/favorites/route.ts`
+
+**Database changes:** Album/AlbumMedia collections in use.
+
+**API changes:** album + favorite endpoints (PRD §53).
+
+**Testing requirements:** Create/rename/delete album; add/remove media; media in multiple albums; album delete keeps media; favorites toggle + favorites page.
+
+**Acceptance criteria:** PRD §76 Organization (albums, favorites) complete.
+
+## [ ] Phase 10 — Search, Filter & Sort
+
+**Objective:** Global debounced search; type/format/date filters; six sort modes — all scoped to the authenticated user.
+
+**Tasks**
+- [ ] Text index on `Media.originalName` (Phase 3); `search` param in `GET /api/media`
+- [ ] Debounced search input (400 ms) in navbar
+- [ ] Filters: All / Images / Videos / Favorites; format chips (JPG, PNG, WEBP, GIF, MP4, MOV, WEBM); date ranges (Today / This Week / This Month / This Year / Custom)
+- [ ] Sort: Newest First (default), Oldest First, Name A–Z, Name Z–A, Largest Size, Smallest Size
+- [ ] All params combined with pagination
+
+**Files:** `app/api/media/route.ts` (query expansion), `components/common/MediaFilters.tsx`, `hooks/useMedia.ts`
+
+**Database changes:** text index (Phase 3).
+
+**API changes:** query params on `GET /api/media`.
+
+**Testing requirements:** Search by filename/format; combined filters; sort orders verified; foreign-user search returns nothing.
+
+**Acceptance criteria:** PRD §76 Organization (search/filter/sort) complete.
+
+## [ ] Phase 11 — Trash & Restore
+
+**Objective:** Soft delete, trash management, restore, permanent delete, empty trash.
+
+**Tasks**
+- [ ] `DELETE /api/media/:id` → soft delete (`isDeleted: true`, `deletedAt`)
+- [ ] `GET /api/trash`; `POST /api/trash/:id/restore`; `DELETE /api/trash/:id` (permanent: destroy Cloudinary asset + DB record + AlbumMedia refs); `POST /api/trash/empty`
+- [ ] Trash page: list, per-item restore/permanent delete, Empty Trash; confirmation dialogs for destructive actions (PRD §36, §63)
+- [ ] Retention config `TRASH_RETENTION_DAYS` (default 30); opportunistic enforcement on trash fetch (no cron in MVP, PRD §37)
+- [ ] Restore returns item to original gallery and storage totals
+
+**Files:** `app/api/trash/route.ts`, `app/api/trash/[id]/route.ts`, `app/api/trash/empty/route.ts`, `app/trash/page.tsx`, `components/common/ConfirmDialog.tsx`
+
+**Database changes:** none new.
+
+**API changes:** trash endpoints (PRD §53).
+
+**Implementation details:** Bidirectional size accounting when deleting/restoring (`storageUsed`).
+
+**Testing requirements:** delete→trash→restore; permanent delete removes Cloudinary asset + references; empty trash; ownership enforced.
+
+**Acceptance criteria:** PRD §76 Trash checklist complete.
+
+## [ ] Phase 12 — Storage Management
+
+**Objective:** Storage usage tracking and display across UI.
+
+**Tasks**
+- [ ] `GET /api/storage`: totals per type (image/video), total, limit from `User.storageLimit`
+- [ ] Sidebar storage widget: progress bar, `4.2 GB / 10 GB`, percent
+- [ ] Dashboard stats: Total Media / Photos / Videos / Favorites / Storage (PRD §70)
+- [ ] Storage derived from `Media.size` sums where `!isDeleted`
+
+**Files:** `app/api/storage/route.ts`, `components/dashboard/{StorageWidget,StatsCards}.tsx`, `hooks/useStorage.ts`
+
+**API changes:** `GET /api/storage`.
+
+**Testing requirements:** Usage matches DB sums after upload/delete/restore; limit display correct.
+
+**Acceptance criteria:** Storage displayed correctly in sidebar, dashboard, profile, and settings.
+
+## [ ] Phase 13 — Security & Authorization
+
+**Objective:** Harden every endpoint: ownership, validation, no info leakage, defense-in-depth.
+
+**Tasks**
+- [ ] `lib/permissions.ts`: ownership helper returning 403/404 without leaking resource existence (PRD §48)
+- [ ] Audit all routes: verify `media.userId === session.user.id` before view/modify/delete/download; bulk ops verify **every** ID (PRD §60)
+- [ ] Server-side validation on all inputs (type, size, count, names, ids); never trust client URLs/publicIds
+- [ ] Confirm no secrets in client bundle; Cloudinary `authenticated` delivery + signed URLs
+- [ ] Basic login/register rate limiting (in-memory, MVP) + generic auth error messages
+- [ ] `.env` gitignored; `.env.example` current
+
+**Files:** `lib/permissions.ts`, all route-handler audits, `middleware.ts`
+
+**API changes:** none new.
+
+**Testing requirements:** Cross-user attack matrix — view/download/zip/delete/favorite/trash/restore with foreign IDs all fail; unauthenticated requests all fail; bulk mixes one foreign ID → whole request rejected.
+
+**Acceptance criteria:** PRD §47, §48, §60, §77 satisfied.
+
+## [ ] Phase 14 — Performance Optimization
+
+**Objective:** Fast gallery at 1,000 → 10,000+ items.
+
+**Tasks**
+- [ ] Thumbnails in grid only; originals on viewer/download only
+- [ ] Lazy loading + `decoding="async"`; pagination `limit=40`; infinite scroll
+- [ ] Debounced search; optimistic favorite; memoized cards/grid; stable keys; selection/viewer/upload state isolated to avoid re-renders
+- [ ] Cache headers on static assets; minimal API calls
+- [ ] Videos: poster thumbnails only in grid (no autoplay downloads)
+
+**Files:** `components/media/*`, `hooks/*`
+
+**API changes:** none.
+
+**Testing requirements:** 1,000-item collection: smooth scroll, low grid network transfer, no jank.
+
+**Acceptance criteria:** PRD §55, §56, §75 (Performance) satisfied.
+
+## [ ] Phase 15 — Testing
+
+**Objective:** Systematic verification of every acceptance criterion before polish.
+
+**Tasks**
+- [ ] Manual test matrix covering PRD §76 (auth, upload, gallery, download, organization, trash, UI)
+- [ ] Security regression checklist from Phase 13
+- [ ] Edge cases: duplicate ZIP names, large batches, mid-upload network failure, expired signed URLs, storage over limit
+- [ ] `npm run typecheck` + `npm run lint` + `npm run build` all clean
+- [ ] Log results; fix discovered issues; record deviations in `PRD.md`
+
+**Files:** `README.md` (test matrix section) or `docs/TESTING.md`
+
+**Testing requirements:** above.
+
+**Acceptance criteria:** All PRD §76 items pass or are explicitly tracked with fixes.
+
+## [ ] Phase 16 — UI/UX Polish
+
+**Objective:** Google-Photos-quality polish: responsive, themed, accessible.
+
+**Tasks**
+- [ ] Dark/light/system toggle (settings page) via next-themes
+- [ ] Mobile: bottom navigation / drawer; responsive grids (2-col mobile → auto-fill desktop)
+- [ ] Skeleton loaders for all async loads; empty states (media/albums/favorites/trash); error states + toasts (PRD §43–45, §64)
+- [ ] Confirmations only for destructive actions (PRD §63)
+- [ ] Accessibility: keyboard navigation, focus management in modals/lightbox, aria labels, alt text, sufficient contrast (PRD §65)
+- [ ] Subtle hover/selection animations; rounded cards, soft shadows, consistent spacing; no excessive effects (PRD §42)
+
+**Files:** `app/settings/page.tsx`, `components/layout/MobileNav.tsx`, `components/common/*`, `app/globals.css`
+
+**API changes:** none.
+
+**Testing requirements:** Desktop/tablet/mobile viewports; keyboard-only walkthrough; contrast check.
+
+**Acceptance criteria:** PRD §41, §42, §65, §76 (UI) complete.
+
+## [ ] Phase 17 — Production Readiness
+
+**Objective:** Ship-ready app with docs, clean builds, and no placeholders.
+
+**Tasks**
+- [ ] Complete `README.md`: setup, env vars, MongoDB/Cloudinary setup, scripts, deployment to Vercel (incl. large-file upload notes)
+- [ ] Finalize `.env.example` with all vars (PRD §50 + limits)
+- [ ] Final `npm run build` + lint + typecheck; dev-server smoke test of the full flow (PRD §78): register → upload mixed files → gallery → view/play → single + ZIP download → albums/favorites/search → trash → restore → permanent delete
+- [ ] Confirm no TODOs/placeholders or mock data remain (PRD §77.22–23)
+- [ ] Update `PRD.md`: mark completed phases `[x]`
+
+**Files:** `README.md`, `.env.example`
+
+**Testing requirements:** full end-to-end smoke; clean builds.
+
+**Acceptance criteria:** Definition of Done — builds clean, all phases `[x]`, full product flow works, PRD.md current as single source of truth.

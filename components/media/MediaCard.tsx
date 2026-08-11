@@ -1,0 +1,96 @@
+import { Play } from "lucide-react";
+import type { MediaItem } from "@/types/media";
+import { Heart } from "lucide-react";
+import { Check } from "lucide-react";
+
+function formatDuration(seconds: number | null): string {
+  if (!seconds || seconds <= 0) return "";
+  const m = Math.floor(seconds / 60);
+  const s = Math.round(seconds % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+export function MediaCard({
+  item,
+  selected,
+  onSelect,
+  onToggleFavorite,
+  onOpen,
+}: {
+  item: MediaItem;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  onToggleFavorite: (item: MediaItem) => void;
+  onOpen?: (item: MediaItem) => void;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={item.originalName}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey) onSelect(item.id);
+        else onOpen?.(item);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen?.(item);
+        }
+      }}
+      className={`group relative aspect-square overflow-hidden rounded-lg border bg-muted ${
+        selected ? "ring-2 ring-primary" : ""
+      }`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={item.thumbnailUrl}
+        alt={item.originalName}
+        loading="lazy"
+        decoding="async"
+        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+      />
+
+      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+
+      {item.type === "video" && (
+        <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
+          <Play className="h-3 w-3 fill-current" />
+          {formatDuration(item.duration)}
+        </span>
+      )}
+
+      <span className="absolute left-1.5 top-1.5 hidden group-hover:block">
+        <button
+          type="button"
+          aria-label={selected ? "Deselect" : "Select"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(item.id);
+          }}
+          className={`flex h-5 w-5 items-center justify-center rounded-full border ${
+            selected
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-white/70 bg-black/40 text-white"
+          }`}
+        >
+          {selected && <Check className="h-3 w-3" />}
+        </button>
+      </span>
+
+      <button
+        type="button"
+        aria-label={item.isFavorite ? "Remove from favorites" : "Add to favorites"}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleFavorite(item);
+        }}
+        className={`absolute bottom-1.5 right-1.5 hidden rounded-full p-1.5 transition-opacity group-hover:block ${
+          item.isFavorite ? "text-red-500" : "text-white/80 hover:text-white"
+        }`}
+      >
+        <Heart className={`h-4 w-4 ${item.isFavorite ? "fill-current" : ""}`} />
+      </button>
+    </div>
+  );
+}
