@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { requireSession } from "@/lib/api";
 import { connectToDatabase } from "@/lib/mongoose";
 import { Media } from "@/models/Media";
+import { requireAllOwnedMedia } from "@/lib/permissions";
 
 export async function POST(request: Request) {
   const session = await requireSession(request);
@@ -18,21 +19,18 @@ export async function POST(request: Request) {
   if (!Array.isArray(ids) || ids.length === 0) {
     return NextResponse.json({ error: "No items selected" }, { status: 400 });
   }
-  const oids: mongoose.Types.ObjectId[] = [];
-  for (const id of ids) {
-    if (typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ error: "Invalid media id" }, { status: 400 });
-    }
-    oids.push(new mongoose.Types.ObjectId(id));
-  }
-  const value = favorite === false ? false : true;
 
+  // Every id must resolve to live media owned by this user (PRD §60) —
+  // a mixed selection is rejected as a whole.
+  const owned = await requireAllOwnedMedia(session.user.id, ids as string[]);
+  if (!owned.ok) return owned.response;
+
+  const value = favorite === false ? false : true;
   await connectToDatabase();
   const res = await Media.updateMany(
     {
-      _id: { $in: oids },
+      _id: { $in: owned.docs.map((d) => d._id) },
       userId: new mongoose.Types.ObjectId(session.user.id),
-      isDeleted: false,
     },
     { $set: { isFavorite: value } },
   );

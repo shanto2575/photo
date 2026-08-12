@@ -21,15 +21,15 @@ function Assert-Contains($content, $needle, $label) {
 }
 
 $all = Get-Json "/api/media"
-Assert-Contains $all "seed-mso9vp02" "list returns seeded items"
+Assert-Contains $all "seed-" "list returns seeded items"
 
 $list = $all | ConvertFrom-Json
-if ($list.total -ne 5) { throw "FAIL total=$($list.total) (trash excluded)" }
-Write-Output "ok: total excludes trashed (5 active)"
+if ($list.total -ne 6) { throw "FAIL total=$($list.total) (trash excluded)" }
+Write-Output "ok: total excludes trash (6 active)"
 
 $photos = (Get-Json "/api/media?type=image") | ConvertFrom-Json
-if ($photos.total -ne 4) { throw "FAIL photos=$($photos.total)" }
-Write-Output "ok: type=image -> 4"
+if ($photos.total -ne 5) { throw "FAIL photos=$($photos.total)" }
+Write-Output "ok: type=image -> 5"
 
 $videos = (Get-Json "/api/media?type=video") | ConvertFrom-Json
 if ($videos.total -ne 1) { throw "FAIL videos=$($videos.total)" }
@@ -40,8 +40,16 @@ if ($favs.total -ne 1) { throw "FAIL favorites=$($favs.total)" }
 Write-Output "ok: favorite=true -> 1"
 
 $search = (Get-Json "/api/media?search=vacation") | ConvertFrom-Json
-if ($search.total -ne 2) { throw "FAIL search=$($search.total)" }
-Write-Output "ok: search=vacation -> 2 (regex, case-insensitive)"
+if ($search.total -ne 3) { throw "FAIL search=$($search.total)" }
+Write-Output "ok: search=vacation -> 3 (regex, case-insensitive, prefix unanchored)"
+
+$formats = (Get-Json "/api/media?formats=jpg,png") | ConvertFrom-Json
+if ($formats.total -ne 4) { throw "FAIL formats=$($formats.total)" }
+Write-Output "ok: formats=jpg,png -> 4"
+
+$dateR = (Get-Json "/api/media?dateFrom=2026-08-01T00:00:00.000Z") | ConvertFrom-Json
+if ($dateR.total -lt 1) { throw "FAIL dateFrom" }
+Write-Output "ok: dateFrom since 2026-08-01 -> $($dateR.total)"
 
 $sorted = (Get-Json "/api/media?sort=size-desc") | ConvertFrom-Json
 if ($sorted.items[0].size -lt $sorted.items[1].size) { throw "FAIL sort=size-desc" }
@@ -55,10 +63,6 @@ Write-Output "ok: pagination p1=$($pg1.items.Count) p2=$($pg2.items.Count) hasMo
 
 $newest = (Get-Json "/api/media?sort=newest&limit=1") | ConvertFrom-Json
 Assert-Contains $newest.items[0].originalName "birthday_clip.mp4" "newest first = birthday_clip"
-
-$dateF = (Get-Json "/api/media?dateFrom=2026-08-05T00:00:00.000Z") | ConvertFrom-Json
-$dateT = (Get-Json "/api/media?dateTo=2026-08-09T00:00:00.000Z") | ConvertFrom-Json
-Write-Output "ok: dateFrom -> $($dateF.total), dateTo -> $($dateT.total)"
 
 $thumb = $pg1.items[0].thumbnailUrl
 if ($thumb -notmatch "cloudinary.com" -or ($thumb -notmatch "expires=" -and $thumb -notmatch "s--")) { throw "FAIL thumbnail not signed: $thumb" }

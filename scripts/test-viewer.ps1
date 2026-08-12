@@ -37,4 +37,9 @@ $p2 = (Invoke-WebRequest -Uri "$base/photos" -WebSession $session -UseBasicParsi
 if ($p2 -notmatch "MediaViewer" -and $p2 -notmatch "dialog") { throw "viewer not in page" }
 Write-Output "ok: photos page includes viewer"
 
+# Leave the seed intact: restore the deleted item (idempotent smoke runs).
+$restored = Invoke-RestMethod -Uri "$base/api/trash/$($target.id)/restore" -Method Post -WebSession $session
+if (-not $restored.restored) { throw "restore failed" }
+Write-Output "ok: item restored to gallery"
+
 Write-Output "PHASE 7 API TESTS PASSED"

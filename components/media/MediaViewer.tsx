@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Heart, Info, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { config } from "@/lib/config";
@@ -28,6 +28,42 @@ export function MediaViewer({
   const [showDetails, setShowDetails] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  // Keyboard navigation (PRD §65): Esc closes, ← / → navigate, F toggles
+  // favorite. Listeners attach only while the viewer is open.
+  useEffect(() => {
+    if (!viewer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === "ArrowLeft") {
+        onPrev();
+      } else if (e.key === "ArrowRight") {
+        onNext();
+      } else if (e.key === "f" || e.key === "F") {
+        onToggleFavorite(viewer.item);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [viewer, onClose, onPrev, onNext, onToggleFavorite]);
+
+  // Restore focus to the triggering element when the viewer closes (not while
+  // navigating between items).
+  const previouslyFocused = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (viewer && !wasOpen.current) {
+      wasOpen.current = true;
+      previouslyFocused.current = document.activeElement as HTMLElement | null;
+    }
+    if (!viewer && wasOpen.current) {
+      wasOpen.current = false;
+      previouslyFocused.current?.focus?.();
+      previouslyFocused.current = null;
+    }
+  }, [viewer]);
 
   if (!viewer) return null;
   const { item, index, count } = viewer;

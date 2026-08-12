@@ -2,32 +2,32 @@
 
 import { Progress } from "@/components/ui/progress";
 import { formatBytes } from "@/lib/config";
-import { useSession } from "@/lib/auth-client";
+import { useStorage } from "@/hooks/useStorage";
 
 export function StorageWidget({ compact = false }: { compact?: boolean }) {
-  const { data: session } = useSession();
-  const user = session?.user as
-    | {
-        storageUsed?: number;
-        storageLimit?: number;
-      }
-    | undefined;
-
-  const used = user?.storageUsed ?? 0;
-  const limit = user?.storageLimit ?? 0;
-  const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const { data, loading } = useStorage();
 
   return (
-    <div className="space-y-2 px-3">
+    <div className="space-y-2 px-3" aria-busy={loading}>
       <div className="flex items-center justify-between text-xs">
         <span className="font-medium text-muted-foreground">Storage</span>
         <span className="tabular-nums text-muted-foreground">
-          {formatBytes(used)} / {formatBytes(limit)}
+          {data ? `${formatBytes(data.used)} / ${formatBytes(data.limit)}` : "…"}
         </span>
       </div>
-      <Progress value={percent} aria-label={`${percent}% of storage used`} />
+      <Progress
+        value={loading ? 0 : data?.percent ?? 0}
+        aria-label={`${data?.percent ?? 0}% of storage used`}
+      />
       {!compact && (
-        <p className="text-xs text-muted-foreground">{percent}% used</p>
+        <p className="text-xs text-muted-foreground">
+          {loading ? "Loading…" : `${data?.percent ?? 0}% used`}
+        </p>
+      )}
+      {!compact && data && (
+        <p className="text-[11px] text-muted-foreground/80">
+          Images {formatBytes(data.images)} · Videos {formatBytes(data.videos)}
+        </p>
       )}
     </div>
   );

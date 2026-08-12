@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Play } from "lucide-react";
 import type { MediaItem } from "@/types/media";
 import { Heart } from "lucide-react";
@@ -10,7 +11,12 @@ function formatDuration(seconds: number | null): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-export function MediaCard({
+/**
+ * Memoized so a favorite toggle / grid state change re-renders only this
+ * card, not the whole 40-item page (PRD §55, Phase 14). Callers must pass
+ * stable callbacks (useCallback) for memoization to hold.
+ */
+export const MediaCard = memo(function MediaCard({
   item,
   selected,
   onSelect,
@@ -93,4 +99,4 @@ export function MediaCard({
       </button>
     </div>
   );
-}
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FolderPlus, Heart, Loader2, Trash2, X } from "lucide-react";
+import { Download, FolderMinus, FolderPlus, Heart, Loader2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
@@ -14,7 +14,8 @@ export function MediaSelectionToolbar({
   onClear,
   allSelected,
   canSelectAll,
-  addToAlbumDisabled = true,
+  onAddToAlbum,
+  onRemoveFromAlbum,
 }: {
   count: number;
   onSelectAll: () => void;
@@ -24,12 +25,15 @@ export function MediaSelectionToolbar({
   onClear: () => void;
   allSelected: boolean;
   canSelectAll: boolean;
-  addToAlbumDisabled?: boolean;
+  /** Opens the add-to-album dialog; hides the button when undefined. */
+  onAddToAlbum?: () => void;
+  /** Album page only: removes selection from the current album. */
+  onRemoveFromAlbum?: () => void;
 }) {
   const [busy, setBusy] = useState<"download" | "favorite" | "delete" | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const run = async (kind: "download" | "favorite" | "delete", fn: () => Promise<void>) => {
+  const run = async (kind: "download" | "favorite" | "delete", fn: () => void | Promise<void>) => {
     setBusy(kind);
     try {
       await fn();
@@ -55,17 +59,35 @@ export function MediaSelectionToolbar({
         {allSelected ? "Deselect all" : "Select all"}
       </Button>
 
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-8"
-        disabled={busy !== null || addToAlbumDisabled}
-        title={addToAlbumDisabled ? "Available with Albums" : "Add to album"}
-        onClick={() => undefined}
-      >
-        <FolderPlus className="mr-1 h-4 w-4" />
-        Album
-      </Button>
+      {onAddToAlbum && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8"
+          disabled={busy !== null}
+          onClick={onAddToAlbum}
+        >
+          <FolderPlus className="mr-1 h-4 w-4" />
+          Album
+        </Button>
+      )}
+
+      {onRemoveFromAlbum && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8"
+          disabled={busy !== null}
+          onClick={() => void run("delete", onRemoveFromAlbum)}
+        >
+          {busy === "delete" ? (
+            <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+          ) : (
+            <FolderMinus className="mr-1 h-4 w-4" />
+          )}
+          Remove
+        </Button>
+      )}
 
       <Button
         variant="ghost"

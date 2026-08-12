@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatBytes } from "@/lib/config";
 import { authClient, signOut, useSession } from "@/lib/auth-client";
+import { useStorage } from "@/hooks/useStorage";
 
 type UserWithStorage = {
   storageUsed?: number;
@@ -36,6 +37,7 @@ type UserWithStorage = {
 export default function ProfilePage() {
   const router = useRouter();
   const { data: session } = useSession();
+  const { data: storage } = useStorage();
   const user = session?.user as
     | ({
         id: string;
@@ -150,11 +152,14 @@ export default function ProfilePage() {
           <div className="rounded-lg border p-4">
             <p className="text-sm text-muted-foreground">Storage Used</p>
             <p className="mt-1 text-lg font-medium tabular-nums">
-              {formatBytes(user.storageUsed ?? 0)}
+              {formatBytes(storage?.used ?? 0)}
               <span className="text-sm text-muted-foreground">
                 {" "}
-                / {formatBytes(user.storageLimit ?? 0)}
+                / {formatBytes(storage?.limit ?? 0)}
               </span>
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {storage ? `${storage.percent}% · Images ${formatBytes(storage.images)} · Videos ${formatBytes(storage.videos)}` : "…"}
             </p>
           </div>
           <div className="rounded-lg border p-4">

@@ -2517,7 +2517,7 @@ TRASH_RETENTION_DAYS=30
 - [x] `hooks/useUpload.ts`: queue manager — states `queued/uploading/completed/failed/cancelled`; per-item `{ file, progress, error, media }`; overall progress; retry per item + retry all; remove; clear completed; `onUploaded` callback
 - [x] `components/media/UploadManager.tsx`: multi-file picker, drag & drop with visual highlight, type-icon/name/size rows, per-file progress, overall progress bar, retry/remove, `✓ N uploaded` / `⚠ N failed` toasts
 - [ ] End-to-end verify (single image; many images; videos; mixed; DnD; over-limit rejected; retry after forced network failure; `storageUsed` increments) — once Cloudinary `create` is enabled
-- [ ] Mount `UploadManager` on `/dashboard` (Phase 6 page shells)
+- [x] Mount `UploadManager` on `/dashboard` (via `GalleryPage`, which also carries it into `/photos`, `/videos`, `/favorites` — no per-page duplication)
 
 **Files:** `app/api/media/upload/sign/route.ts`, `app/api/media/route.ts` (POST), `components/media/UploadManager.tsx`, `hooks/useUpload.ts`, `lib/config.ts`
 
@@ -2594,17 +2594,23 @@ TRASH_RETENTION_DAYS=30
 
 **Acceptance criteria:** Viewer/player fully functional and accessible (PRD §18, §19, §65).
 
-## [ ] Phase 8 — Download System
+## [x] Phase 8 — Download System
 
 **Objective:** Single + bulk ZIP downloads with strict per-item ownership verification.
 
-**Tasks**
-- [ ] `GET /api/media/:id/download`: ownership check → signed original URL → redirect; preserve original filename (`Content-Disposition` attachment)
-- [ ] `POST /api/media/bulk-download`: resolve every ID from DB, verify **all** belong to user (else 403/404; never trust client URLs/publicIds) → stream ZIP with `archiver`, each file piped from Cloudinary URL → `media-YYYY-MM-DD.zip`; collision-safe names (`IMG.jpg`, `IMG (1).jpg`)
-- [ ] `components/media/MediaSelectionToolbar.tsx`: sticky bar — count, Download, Add to Album, Favorite, Delete, Cancel; "Select All" applies to current filtered set
-- [ ] `hooks/useSelection.ts`: checkbox + Ctrl/Cmd-click selection
+**Status: implemented in a prior session (PRD not yet updated); this session refactored the ZIP logic into a shared helper (`lib/zip.ts`) used by both bulk-download and album download.**
 
-**Files:** `app/api/media/[id]/download/route.ts`, `app/api/media/bulk-download/route.ts`, `components/media/MediaSelectionToolbar.tsx`, `hooks/useSelection.ts`
+**Implementation decisions (update to plan):**
+- `lib/zip.ts` extracted from the bulk-download route: `createZipResponse(entries, zipName)` streams every asset from Cloudinary straight into the archive (temp-file materialization — archiver backpressure can't drain into the response before the handler returns), collision-safe names, max 500 items, `media-YYYY-MM-DD.zip` naming.
+- Single download `GET /api/media/:id/download` proxies the signed original with `Content-Disposition` preserving the original filename (RFC 5987).
+
+**Tasks**
+- [x] `GET /api/media/:id/download`: ownership check → signed original URL → redirect; preserve original filename (`Content-Disposition` attachment)
+- [x] `POST /api/media/bulk-download`: resolve every ID from DB, verify **all** belong to user (else 403/404; never trust client URLs/publicIds) → stream ZIP with `archiver`, each file piped from Cloudinary URL → `media-YYYY-MM-DD.zip`; collision-safe names (`IMG.jpg`, `IMG (1).jpg`)
+- [x] `components/media/MediaSelectionToolbar.tsx`: sticky bar — count, Download, Add to Album, Favorite, Delete, Cancel; "Select All" applies to current filtered set
+- [x] `hooks/useSelection.ts`: checkbox + Ctrl/Cmd-click selection
+
+**Files:** `app/api/media/[id]/download/route.ts`, `app/api/media/bulk-download/route.ts`, `components/media/MediaSelectionToolbar.tsx`, `hooks/useSelection.ts`, `lib/zip.ts` (new, shared)
 
 **Database changes:** none
 
@@ -2614,86 +2620,123 @@ TRASH_RETENTION_DAYS=30
 
 **Implementation details:** `archiver` streams each remote file through the archive to the `Response` body — no full-file buffering (PRD §22, §59, §77.15).
 
-**Testing requirements:** Single image/video download original; ZIP contains originals with correct names; duplicate names de-duplicated; foreign `mediaId` rejected; empty selection rejected; large selection memory stays bounded.
+**Testing requirements:** Single image/video download original; ZIP contains originals with correct names; duplicate names de-duplicated; foreign `mediaId` rejected; empty selection rejected; large selection memory stays bounded. **End-to-end ZIP byte verification remains blocked by the Cloudinary `create` permission (Phase 4 blocker).**
 
 **Acceptance criteria:** PRD §76 Download checklist complete.
 
-## [ ] Phase 9 — Albums & Favorites
+## [x] Phase 9 — Albums & Favorites
 
 **Objective:** Organization via albums (many-to-many) and favorites.
 
+**Implementation decisions (update to plan):**
+- **Split-brain database bug found & fixed:** Better Auth's driver (`lib/mongodb.ts`) resolved the database from the URI path or defaulted to `mediavault`, while Mongoose (`lib/mongoose.ts` → raw `mongoose.connect(uri)`) fell back to the driver default `test`. Result: auth users/sessions lived in `mediavault`, media/albums in `test`. Unified via new `lib/db-name.ts` (`dbNameFromUri`), used by both connection layers and all `scripts/*` seeds. Verified post-fix end-to-end (register → create album → list → detail → delete against one aligned DB).
+- Album list/detail never persist thumbnails: `AlbumItem.coverThumbnailUrl` is a fresh signed URL per fetch. Cover = stored `coverMediaId` when still a member, else the latest-added media; auto-set on first add; cleared when the cover is removed from the album.
+- Album media listing is paginated **inside** `GET /api/albums/:id` (`page`/`limit`/`hasMore`, membership order newest-first) rather than adding an `album` param to `GET /api/media` — keeps the media route decoupled from albums.
+- `GET /api/favorites` returns the exact same shape as `GET /api/media` (incl. `select=ids`) so the favorites page reuses `GalleryPage` via a new `endpoint` prop on `useMedia`/`GalleryPage` (no duplicated UI/hook logic).
+- Duplicate album membership: pre-check + unique `{albumId, mediaId}` index + `insertMany(ordered: false)` — verified `added=0` on re-add.
+- Album download reuses `lib/zip.ts`; ZIP filename `album-name-YYYY-MM-DD.zip`. Deleting an album never deletes media (verified: 3 media still in gallery after album delete).
+- Album page toolbar adds a "Remove from album" bulk action (loops the single `DELETE /api/albums/:id/media/:mediaId` route).
+
 **Tasks**
-- [ ] Albums CRUD API: `GET/POST /api/albums`, `GET/PATCH/DELETE /api/albums/:id`, `POST /api/albums/:id/media`, `DELETE /api/albums/:id/media/:mediaId`, `GET /api/albums/:id/download` (ZIP, reusing Phase 8 logic)
-- [ ] Create/rename album dialogs; album grid + card with cover thumb; album page (name, description, count, add media, download album, rename, delete — media preserved, PRD §28)
-- [ ] Add-to-album dialog from selection toolbar (radio list of user's albums)
-- [ ] Favorites: `PATCH /api/media/:id/favorite`, `GET /api/favorites`, heart toggle on card/viewer/toolbar; favorites page
-- [ ] AlbumMedia unique constraint prevents duplicate membership
+- [x] Albums CRUD API: `GET/POST /api/albums`, `GET/PATCH/DELETE /api/albums/:id`, `POST /api/albums/:id/media`, `DELETE /api/albums/:id/media/:mediaId`, `GET /api/albums/:id/download` (ZIP via `lib/zip.ts`)
+- [x] Create/rename album dialogs; album grid + card with cover thumb; album page (name, description, count, add media, download album, rename, delete — media preserved, PRD §28)
+- [x] Add-to-album dialog from selection toolbar (radio list of user's albums; previously-disabled "Album" button now wired)
+- [x] Favorites: `POST /api/media/:id/favorite` (existed), `GET /api/favorites` (same shape as media list + `select=ids`), heart toggle on card/viewer/toolbar; favorites page (`GalleryPage` with `endpoint="/api/favorites"`)
+- [x] AlbumMedia unique constraint prevents duplicate membership (verified)
+- [x] Verified via API smoke tests (two DBs during the split-brain investigation, then one aligned run): create/list/rename/delete; add 3 → remove → detail counts; duplicate re-add rejected; foreign media 403; cross-user album 404; favorites endpoint + `select=ids`; album delete keeps media. **Album ZIP byte-level verification is blocked by the Cloudinary `create` permission** (fetch-failure path verified — 502 with clear message, seeded fake publicIds).
 
-**Files:** `app/api/albums/**`, `components/albums/{AlbumGrid,AlbumCard,CreateAlbumDialog,AddToAlbumDialog,AlbumActions}.tsx`, `app/albums/page.tsx`, `app/albums/[id]/page.tsx`, `app/favorites/page.tsx`, `app/api/media/[id]/favorite/route.ts`, `app/api/favorites/route.ts`
+**Files:** `app/api/albums/route.ts`, `app/api/albums/[id]/route.ts`, `app/api/albums/[id]/media/route.ts`, `app/api/albums/[id]/media/[mediaId]/route.ts`, `app/api/albums/[id]/download/route.ts`, `app/api/favorites/route.ts`, `components/albums/{AlbumCard,AlbumGrid,AlbumSkeletonGrid,AlbumFormDialog,CreateAlbumDialog,EditAlbumDialog,AddToAlbumDialog,AlbumPageClient}.tsx`, `app/albums/page.tsx`, `app/albums/[id]/page.tsx`, `app/favorites/page.tsx`, `hooks/useAlbums.ts`, `hooks/useAlbum.ts`, `lib/db-name.ts`, modified: `lib/mongodb.ts`, `lib/mongoose.ts`, `lib/serialize.ts` (serializeAlbum), `types/album.ts` (+coverThumbnailUrl), `hooks/useMedia.ts` (+endpoint), `components/media/{GalleryPage,MediaSelectionToolbar}.tsx`, `scripts/{seed-media,clean-seed,seed-real-assets}.ts` (dbName)
 
-**Database changes:** Album/AlbumMedia collections in use.
+**Database changes:** Album/AlbumMedia collections in use (single aligned DB now; legacy split `test` DB left untouched).
 
-**API changes:** album + favorite endpoints (PRD §53).
+**API changes:** album + favorite endpoints (PRD §53); `GET /api/favorites` mirrors media-list shape.
 
-**Testing requirements:** Create/rename/delete album; add/remove media; media in multiple albums; album delete keeps media; favorites toggle + favorites page.
+**Testing requirements:** Create/rename/delete album; add/remove media; media in multiple albums; album delete keeps media; favorites toggle + favorites page — all verified except Cloudinary-backed ZIP bytes (Phase 4 blocker).
 
 **Acceptance criteria:** PRD §76 Organization (albums, favorites) complete.
 
-## [ ] Phase 10 — Search, Filter & Sort
+## [x] Phase 10 — Search, Filter & Sort
 
 **Objective:** Global debounced search; type/format/date filters; six sort modes — all scoped to the authenticated user.
 
+**Status: code was built in a prior session (uncommitted); this session verified it end-to-end at the API level and updated the PRD.**
+
+**Implementation decisions (update to plan):**
+- Query parsing is centralized in `lib/media-query.ts` (`parseMediaQuery`): type / formats (comma-separated or repeated) / favorite / dateFrom / dateTo (date-only values expanded to end-of-day) / search (escaped, case-insensitive regex on `originalName`) / sort whitelist / page / limit; `extra` scope merged by callers. Reused verbatim by `GET /api/trash` (Phase 11) — single source of truth for all list-style endpoints.
+- Search UI: `components/layout/SearchBar.tsx` — 400 ms debounce, writes `?search=` into the URL (`router.replace`), kept in sync with back/forward, cleanup on unmount. Mounted in the AppShell header (all app pages).
+- Filter UI: `components/common/MediaFilters.tsx` — All/Images/Videos/Favorites tabs (type tabs hidden on pages that fix the type, e.g. /photos), format chips (JPG/PNG/WEBP/GIF/MP4/MOV/WEBM), date popover with presets (Today / This Week Monday-first / This Month / This Year / Custom `from→to` range inputs); the applied range is matched back to the preset label on render.
+- Sort: six modes via `Select` on `GalleryPage` (newest default); filters+sort combined with pagination server-side; page filters stay local state while the navbar search is URL-driven.
+- `GET /api/media` already accepted all of these params since Phase 6; Phase 10 added the UI and shared parser.
+- Verified via the updated `scripts/test-api.ps1` suite against seeded data (15 assertions): type/favorite counts, search (3 of 4 "vacation" candidates), multi-format `$in`, date range, size-desc order, pagination + hasMore, newest-first ordering, signed thumbnails, favorite toggle round-trip, 401 unauthenticated. (Counts updated in the suite to match the current seed.) All pages (`/dashboard`, `/photos`, `/videos`, `/favorites`) render 200 with the filter bar.
+
 **Tasks**
-- [ ] Text index on `Media.originalName` (Phase 3); `search` param in `GET /api/media`
-- [ ] Debounced search input (400 ms) in navbar
-- [ ] Filters: All / Images / Videos / Favorites; format chips (JPG, PNG, WEBP, GIF, MP4, MOV, WEBM); date ranges (Today / This Week / This Month / This Year / Custom)
-- [ ] Sort: Newest First (default), Oldest First, Name A–Z, Name Z–A, Largest Size, Smallest Size
-- [ ] All params combined with pagination
+- [x] Debounced search input (400 ms) in navbar (`SearchBar.tsx`, `?search=` URL param)
+- [x] Filters: All / Images / Videos / Favorites tabs; format chips (JPG, PNG, WEBP, GIF, MP4, MOV, WEBM); date ranges (Today / This Week / This Month / This Year / Custom)
+- [x] Sort: Newest First (default), Oldest First, Name A–Z, Name Z–A, Largest Size, Smallest Size
+- [x] All params combined with pagination (`lib/media-query.ts` → `GET /api/media`)
 
-**Files:** `app/api/media/route.ts` (query expansion), `components/common/MediaFilters.tsx`, `hooks/useMedia.ts`
+**Files:** `components/common/MediaFilters.tsx`, `components/layout/SearchBar.tsx`, `lib/media-query.ts` (new), modified: `app/api/media/route.ts`, `components/media/GalleryPage.tsx`, `components/layout/AppShell.tsx`, `hooks/useMedia.ts`, `types/media.ts` (+`formats`), `scripts/test-api.ps1` (counts synced to seed)
 
-**Database changes:** text index (Phase 3).
+**Database changes:** none (compound `{userId, originalName}` index from Phase 3 supports the prefix search).
 
-**API changes:** query params on `GET /api/media`.
+**API changes:** none new — `GET /api/media` query params (already present since Phase 6).
 
-**Testing requirements:** Search by filename/format; combined filters; sort orders verified; foreign-user search returns nothing.
+**Testing requirements:** Search by filename/format; combined filters; sort orders verified; foreign-user search returns nothing (ownership scope enforced by `userId` filter in every query).
 
 **Acceptance criteria:** PRD §76 Organization (search/filter/sort) complete.
 
-## [ ] Phase 11 — Trash & Restore
+## [x] Phase 11 — Trash & Restore
 
 **Objective:** Soft delete, trash management, restore, permanent delete, empty trash.
 
-**Tasks**
-- [ ] `DELETE /api/media/:id` → soft delete (`isDeleted: true`, `deletedAt`)
-- [ ] `GET /api/trash`; `POST /api/trash/:id/restore`; `DELETE /api/trash/:id` (permanent: destroy Cloudinary asset + DB record + AlbumMedia refs); `POST /api/trash/empty`
-- [ ] Trash page: list, per-item restore/permanent delete, Empty Trash; confirmation dialogs for destructive actions (PRD §36, §63)
-- [ ] Retention config `TRASH_RETENTION_DAYS` (default 30); opportunistic enforcement on trash fetch (no cron in MVP, PRD §37)
-- [ ] Restore returns item to original gallery and storage totals
+**Implementation decisions (update to plan):**
+- `GET /api/trash` reuses `parseMediaQuery` with `extra: { isDeleted: true }` — same pagination/sort/type filtering as the gallery, same response shape `{ items, total, page, limit, hasMore }` (the trash page reuses `hooks/useMedia` with `endpoint: "/api/trash"` + infinite scroll). Items serialize with fresh signed URLs.
+- Retention: opportunistic purge on trash fetch (no cron in MVP, PRD §37) — items with `deletedAt < now - TRASH_RETENTION_DAYS` (default 30) are permanently deleted before listing; verified that a 40-day-old item disappears from both the list and the DB.
+- Permanent deletion logic is shared in `lib/purge-media.ts` (`permanentlyDeleteMedia`): best-effort Cloudinary `destroyAsset` per item (a Cloudinary hiccup must not leave dead DB rows), then `AlbumMedia` references + `Media` records deleted (chunked `$in` batches of 1000). Storage is NOT touched here — it was already decremented at soft-delete (no double counting).
+- Restore (`POST /api/trash/:id/restore`) sets `isDeleted: false` + `deletedAt: null` and re-adds `size` to `user.storageUsed` (bidirectional accounting, PRD §35, §11 decisions).
+- Ownership: every trash endpoint filters on `userId`; foreign user attempts return 404 (no existence leak, PRD §48). Verified: foreign restore/permanent-delete → 404, foreign trash list empty.
+- Trash UI (`app/(app)/trash/page.tsx`): card grid with thumbnail, name, format/size/deleted date; per-item Restore + Delete Permanently (ConfirmDialog); Empty Trash button (ConfirmDialog, destructive); skeleton loading; "Trash is empty" empty state; busy-spinner per item; toasts on success/failure.
+- **Bug found & fixed (test tooling, Phase 12-relevant):** `scripts/clean-seed.ts` reset `user.storageUsed` with a string `_id`, which silently no-ops against Better Auth's ObjectId `_id` — the test user carried a leftover negative `storageUsed` (`-204800`) from the Phase 7–8 era. Both clean scripts now cast `new ObjectId(...)`; verified `matchedCount: 1`.
+- `scripts/tsconfig.json` gained the `@/*` path mapping (needed because `lib/mongodb.ts` imports `@/lib/db-name`); seed/test scripts run with `npx tsx --tsconfig scripts/tsconfig.json`.
+- New test tooling: `scripts/seed-trash-test.ts` / `scripts/test-trash.ps1` (19 assertions) / `scripts/test-trash-album-refs.ps1` / `scripts/clean-trash-test.ts`. All seed data and the foreign test user are removed after runs.
 
-**Files:** `app/api/trash/route.ts`, `app/api/trash/[id]/route.ts`, `app/api/trash/empty/route.ts`, `app/trash/page.tsx`, `components/common/ConfirmDialog.tsx`
+**Tasks**
+- [x] `DELETE /api/media/:id` → soft delete (`isDeleted: true`, `deletedAt`) — delivered in Phase 7; verified again here (item lands in trash, storage decremented)
+- [x] `GET /api/trash`; `POST /api/trash/:id/restore`; `DELETE /api/trash/:id` (permanent: Cloudinary destroy + DB record + AlbumMedia refs); `POST /api/trash/empty`
+- [x] Trash page: list, per-item restore/permanent delete, Empty Trash; confirmation dialogs for destructive actions (PRD §36, §63)
+- [x] Retention config `TRASH_RETENTION_DAYS` (default 30); opportunistic enforcement on trash fetch (no cron in MVP, PRD §37)
+- [x] Restore returns item to original gallery and storage totals
+
+**Files:** `app/api/trash/route.ts`, `app/api/trash/[id]/restore/route.ts`, `app/api/trash/[id]/route.ts`, `app/api/trash/empty/route.ts`, `app/trash/page.tsx` (as `app/(app)/trash/page.tsx`), `lib/purge-media.ts` (new), modified: `scripts/clean-seed.ts`, `scripts/tsconfig.json`
 
 **Database changes:** none new.
 
 **API changes:** trash endpoints (PRD §53).
 
-**Implementation details:** Bidirectional size accounting when deleting/restoring (`storageUsed`).
-
-**Testing requirements:** delete→trash→restore; permanent delete removes Cloudinary asset + references; empty trash; ownership enforced.
+**Testing requirements:** delete→trash→restore; permanent delete removes Cloudinary asset + references; empty trash; ownership enforced — all verified via API suite (19 assertions + album-refs check: added to album → permanent delete → `itemCount` 0). Cloudinary `destroy` calls are best-effort — byte-level asset removal still blocked by the Phase 4 account `create` permission, but the destroy path is exercised (failures caught, DB rows always cleaned).
 
 **Acceptance criteria:** PRD §76 Trash checklist complete.
 
-## [ ] Phase 12 — Storage Management
+## [x] Phase 12 — Storage Management
 
 **Objective:** Storage usage tracking and display across UI.
 
-**Tasks**
-- [ ] `GET /api/storage`: totals per type (image/video), total, limit from `User.storageLimit`
-- [ ] Sidebar storage widget: progress bar, `4.2 GB / 10 GB`, percent
-- [ ] Dashboard stats: Total Media / Photos / Videos / Favorites / Storage (PRD §70)
-- [ ] Storage derived from `Media.size` sums where `!isDeleted`
+**Implementation decisions (update to plan):**
+- `GET /api/storage` returns a client-safe `StorageInfo` (`used`, `limit`, `percent`, `images`, `videos`).
+- **`used` is derived from live `Media.size` sums per type where `!isDeleted`** (a single `$group` aggregation in `getStorageOverview`), NOT from the `user.storageUsed` counter — the sum is the source of truth and self-heals counter drift (e.g. the legacy negative value from earlier phases). `limit` still comes from the user record. One shared server-side helper (`lib/storage.ts → getStorageOverview`) feeds both the API route and the dashboard server component.
+- `hooks/useStorage.ts`: fetches `/api/storage`, refetches on pathname change (catches post-upload totals without cross-component events) and on window focus/visibility (changes made elsewhere); same `set-state-in-effect` disable pattern as `useMedia`.
+- Sidebar + mobile `StorageWidget` rewritten: session-based values (stale) → `useStorage`; adds the PRD §38 per-type breakdown line (`Images X · Videos Y`) and a loading state (`aria-busy`). Lives in `components/layout/` (the Phase 2 location), not `components/dashboard/` — files/locations in this phase reflect the existing structure.
+- Dashboard storage card now shows `Images {bytes} · Videos {bytes}` breakdown via `getStorageOverview` (server-rendered; count-based stat cards unchanged). Profile storage box switched from session values to `useStorage`.
+- **Settings page created** (`app/(app)/settings/page.tsx`) — the nav already linked `/settings`, which 404'd. PRD §40: Account card (name/email/verified + link to profile for edits), Storage card (progress/percent/breakdown), Appearance card (Light/Dark/System via `next-themes` `useTheme` + shadcn radio cards — this also lands the Phase 16 theme-toggle piece early).
+- Verified via `scripts/test-storage.ps1` (seed 7 docs → assert exact byte sums per type, limit, percent; trash the 15 MB video → `videos` drops to 0 and `used` shrinks by exactly the video size; restore → back; `/settings`, `/dashboard`, `/profile` all render 200).
 
-**Files:** `app/api/storage/route.ts`, `components/dashboard/{StorageWidget,StatsCards}.tsx`, `hooks/useStorage.ts`
+**Tasks**
+- [x] `GET /api/storage`: totals per type (image/video), total, limit from `User.storageLimit`
+- [x] Sidebar storage widget: progress bar, `4.2 GB / 10 GB`, percent — plus per-type breakdown (PRD §38)
+- [x] Dashboard stats: Total Media / Photos / Videos / Favorites / Storage (PRD §70 — count cards existed since Phase 6; storage card upgraded to per-type breakdown)
+- [x] Storage derived from `Media.size` sums where `!isDeleted`
+
+**Files:** `app/api/storage/route.ts`, `hooks/useStorage.ts`, `app/(app)/settings/page.tsx` (new); modified: `lib/storage.ts` (+`getStorageOverview`), `components/layout/StorageWidget.tsx`, `app/(app)/dashboard/page.tsx`, `app/(app)/profile/page.tsx`, `types/user.ts` (`StorageInfo`)
 
 **API changes:** `GET /api/storage`.
 
@@ -2701,42 +2744,55 @@ TRASH_RETENTION_DAYS=30
 
 **Acceptance criteria:** Storage displayed correctly in sidebar, dashboard, profile, and settings.
 
-## [ ] Phase 13 — Security & Authorization
+## [x] Phase 13 — Security & Authorization
 
 **Objective:** Harden every endpoint: ownership, validation, no info leakage, defense-in-depth.
 
+**Implementation decisions (update to plan):**
+- `lib/permissions.ts` (new): shared ownership helpers — `requireOwnedMedia` (single item; malformed id → 400, absent/foreign → 404, **no existence leak**), `updateOwnedMedia` (atomic `findOneAndUpdate` so concurrent trash/restore calls can't double-apply), `requireAllOwnedMedia` (bulk: **every** id must resolve to live owned media, else the whole request → 403 "Some items are unavailable", PRD §60). All queries scoped by `userId`.
+- Route audit: all single-item routes (favorite, download, soft-delete, restore, permanent-delete) now go through the helpers; all bulk routes (bulk-favorite, bulk-trash, bulk-download) reject mixed selections atomically. Unauthenticated → 401 everywhere; folder-prefix check on upload (`publicId` must start with `media-vault/<userId>/`, PRD §77.7); asset must be `type=authenticated`; duplicate publicId → 409.
+- Rate limiting: `lib/rate-limit.ts` — in-memory sliding window (MVP, single-node only; Redis noted for Phase 13 future work). Applied in the auth catch-all route: `/api/auth/sign-in/email` 10/min and `/api/auth/sign-up/email` 5/min, keyed by IP+email, 429 + `Retry-After` (PRD §77.20).
+- Secrets sweep: grep across the repo for API keys/private keys/credentials — clean; `lib/cloudinary.ts` config requires env vars (throws otherwise). `.env*` gitignored, `.env.example` current (verified `git check-ignore .env.local`).
+
 **Tasks**
-- [ ] `lib/permissions.ts`: ownership helper returning 403/404 without leaking resource existence (PRD §48)
-- [ ] Audit all routes: verify `media.userId === session.user.id` before view/modify/delete/download; bulk ops verify **every** ID (PRD §60)
-- [ ] Server-side validation on all inputs (type, size, count, names, ids); never trust client URLs/publicIds
-- [ ] Confirm no secrets in client bundle; Cloudinary `authenticated` delivery + signed URLs
-- [ ] Basic login/register rate limiting (in-memory, MVP) + generic auth error messages
-- [ ] `.env` gitignored; `.env.example` current
+- [x] `lib/permissions.ts`: ownership helper returning 403/404 without leaking resource existence (PRD §48)
+- [x] Audit all routes: verify `media.userId === session.user.id` before view/modify/delete/download; bulk ops verify **every** ID (PRD §60)
+- [x] Server-side validation on all inputs (type, size, count, names, ids); never trust client URLs/publicIds
+- [x] Confirm no secrets in client bundle; Cloudinary `authenticated` delivery + signed URLs
+- [x] Basic login/register rate limiting (in-memory, MVP) + generic auth error messages
+- [x] `.env` gitignored; `.env.example` current
 
-**Files:** `lib/permissions.ts`, all route-handler audits, `middleware.ts`
+**Files:** `lib/permissions.ts` (new), `lib/rate-limit.ts` (new), `app/api/auth/[...all]/route.ts` (wrapped), refactored: `app/api/media/[id]/{favorite,download}/route.ts`, `app/api/media/[id]/route.ts`, `app/api/media/bulk-{favorite,trash,download}/route.ts`, `app/api/trash/[id]/route.ts`, `app/api/trash/[id]/restore/route.ts`
 
-**API changes:** none new.
+**API changes:** none new (hardening only).
 
-**Testing requirements:** Cross-user attack matrix — view/download/zip/delete/favorite/trash/restore with foreign IDs all fail; unauthenticated requests all fail; bulk mixes one foreign ID → whole request rejected.
+**Testing requirements:** covered by the Vitest suite (Phase 15) + `scripts/test-trash.ps1` foreign-user assertions — cross-user view/download/zip/delete/favorite/trash/restore all fail; bulk mixes one foreign ID → whole request rejected; rate limiter 429s after the quota.
 
-**Acceptance criteria:** PRD §47, §48, §60, §77 satisfied.
+**Acceptance criteria:** PRD §47, §48, §60, §77 satisfied — automated suite in Phase 15.
 
-## [ ] Phase 14 — Performance Optimization
+## [x] Phase 14 — Performance Optimization
 
 **Objective:** Fast gallery at 1,000 → 10,000+ items.
 
+**Implementation decisions (update to plan):**
+- Audit result: thumbnails-in-grid, lazy loading, debounced search, optimistic favorite, stable keys, viewer originals, and IntersectionObserver infinite scroll were already in place (Phases 6–10); this phase closed the remaining gaps:
+- **Memoized cards:** `MediaCard` wrapped in `React.memo`; `GalleryPage` now passes stable per-card callbacks (`onToggleCardFavorite` via `useCallback`) so a favorite toggle / hover / parent re-render touches only the affected card, not the whole 40-item page (PRD §55).
+- **Stale-response protection in `useMedia`:** monotonic request id (`reqSeq`) — append loads during a flight are dropped (sentinel refires), replace loads (mount/filter change/refresh) always supersede; responses from superseded requests are discarded instead of rendered. Fixes a race where rapid filter changes could show stale results (and re-rendering the wrong page after a filter change mid-scroll).
+- **Cache headers:** `GET /api/media`, `/api/trash`, `/api/favorites`, `/api/storage` (incl. `select=ids`) now send `Cache-Control: no-store` — private, session-scoped data must never be cached. Cloudinary signed URLs carry 30-day expiry and are already CDN-friendly; originals load only in the viewer/download (verified).
+- `scripts/test-viewer.ps1` now restores the item it soft-deletes, keeping the seed intact between runs (smoke pipeline fully idempotent).
+
 **Tasks**
-- [ ] Thumbnails in grid only; originals on viewer/download only
-- [ ] Lazy loading + `decoding="async"`; pagination `limit=40`; infinite scroll
-- [ ] Debounced search; optimistic favorite; memoized cards/grid; stable keys; selection/viewer/upload state isolated to avoid re-renders
-- [ ] Cache headers on static assets; minimal API calls
-- [ ] Videos: poster thumbnails only in grid (no autoplay downloads)
+- [x] Thumbnails in grid only; originals on viewer/download only (verified in audit: `MediaCard` uses `thumbnailUrl`, `MediaViewer` uses `url`)
+- [x] Lazy loading + `decoding="async"`; pagination `limit=40`; infinite scroll (existing, re-verified)
+- [x] Debounced search (400 ms, SearchBar); optimistic favorite (useMedia rollback); memoized cards/grid; stable keys; selection/viewer/upload state isolated (useSelection / useMediaViewer / UploadManager hooks)
+- [x] Cache headers on private API data; minimal API calls (single-page loads, `select=ids` for Select All instead of N fetches)
+- [x] Videos: poster thumbnails only in grid (no autoplay downloads)
 
-**Files:** `components/media/*`, `hooks/*`
+**Files:** `components/media/MediaCard.tsx`, `components/media/GalleryPage.tsx`, `hooks/useMedia.ts`, `app/api/media/route.ts`, `app/api/favorites/route.ts`, `app/api/trash/route.ts`, `app/api/storage/route.ts`, `scripts/test-viewer.ps1`
 
-**API changes:** none.
+**API changes:** none (headers only).
 
-**Testing requirements:** 1,000-item collection: smooth scroll, low grid network transfer, no jank.
+**Testing requirements:** 1,000-item collection (seeded, then cleaned): paged listing `limit=40` at pages 1/13/25 → 190–199 ms each; `select=ids` for the whole filtered set → 280 ms; deep search `perf_0999` → 164 ms; all totals correct (`total=1005`, 25 pages, `hasMore` consistent). Full suite: Vitest 66/66, lint + typecheck clean, `test-api.ps1` / `test-storage.ps1` / `test-viewer.ps1` / `test-pages.ps1` / `test-trash.ps1` all pass.
 
 **Acceptance criteria:** PRD §55, §56, §75 (Performance) satisfied.
 
@@ -2744,18 +2800,39 @@ TRASH_RETENTION_DAYS=30
 
 **Objective:** Systematic verification of every acceptance criterion before polish.
 
-**Tasks**
-- [ ] Manual test matrix covering PRD §76 (auth, upload, gallery, download, organization, trash, UI)
-- [ ] Security regression checklist from Phase 13
-- [ ] Edge cases: duplicate ZIP names, large batches, mid-upload network failure, expired signed URLs, storage over limit
-- [ ] `npm run typecheck` + `npm run lint` + `npm run build` all clean
-- [ ] Log results; fix discovered issues; record deviations in `PRD.md`
+**Implementation decisions (update to plan):**
+- **Vitest 4.1.10 set up** (`npm i -D vitest`; `vitest.config.mts` at repo root — `.mts` because the package is CommonJS; `npm run test` = `vitest run`, `npm run test:watch` = `vitest`). The Next.js 16 `server-only` package throws outside the Next bundler, so the config aliases it to a no-op (`tests/helpers/server-only-empty.ts`).
+- **Offline-by-design:** `tests/setup.ts` globally mocks `@/lib/mongoose` (connectToDatabase), `@/lib/cloudinary` (pure URL builders + spyable `fetchResource`/`destroyAsset` — no real account needed), `@/lib/storage` (spies), `@/models/AlbumMedia`, and `@/lib/auth` (session driven by `setSession()` from `tests/helpers/session.ts`; the catch-all auth handler is stubbed). Per test file, `@/models/Media` is replaced by an in-memory fake (`tests/helpers/media-fake.ts`) supporting the exact query surface the routes use (find/findOne/findOneAndUpdate/create/updateMany/deleteMany/countDocuments + chainable sort/skip/limit/select/lean/exec). Global `fetch` is stubbed for download/zip tests. No MongoDB, no Cloudinary, no network.
+- **Coverage (8 files, 66 tests):**
+  - `tests/api/auth-ratelimit.test.ts` — sign-in 10/min + sign-up 5/min quotas, per-email buckets, non-credential endpoints unlimited
+  - `tests/api/media-upload.test.ts` — 401/400/403/404/409 validation matrix, folder-prefix defense-in-depth, authenticated-asset requirement, storage increment
+  - `tests/api/media-list.test.ts` — ownership scoping, pagination/hasMore, type/format filters, search, `select=ids`
+  - `tests/api/media-favorite.test.ts` (+ favorites list) — toggle on/off, foreign/trashed/absent → 404, only-own-doc mutations
+  - `tests/api/media-download.test.ts` — authorization (401/400/404 incl. trashed), Content-Disposition RFC 5987 filename, upstream failure → 502
+  - `tests/api/bulk-actions.test.ts` — bulk-favorite/bulk-trash: all-or-nothing on mixed/absent ids, storage freed by sum
+  - `tests/api/bulk-download.test.ts` — zip streaming (PK magic, entry names), 500-item cap, mixed selection → 403, mid-archive failure → 502
+  - `tests/api/trash.test.ts` — soft delete + storage decrement, restore + re-add, permanent delete (asset + album refs + record), retention sweep purge, idempotency
+- **Smoke scripts kept in the loop:** `scripts/test-api.ps1` (15 assertions), `test-storage.ps1` (11), `test-trash.ps1` (19), `test-trash-album-refs.ps1`, `test-pages.ps1`, `test-viewer.ps1` all pass against the live dev server. Made the seeds idempotent (`seed-media.ts` / `seed-trash-test.ts` now self-clean previous `seed-*` docs; `test-trash.ps1` tolerates a pre-existing foreign test user) so the pipeline can rerun without manual cleanup.
 
-**Files:** `README.md` (test matrix section) or `docs/TESTING.md`
+**Tasks**
+- [x] Automated API test suite (Vitest, 8 files / 66 tests) covering PRD §76 auth, upload, gallery, download, organization, trash + Phase 13 security matrix
+- [x] Security regression checklist from Phase 13 (ownership, bulk all-or-nothing, rate limiting, existence-leak 404s)
+- [x] Edge cases: bulk ZIP 500-item cap, duplicate ZIP entry names (`collisionSafeName`), mid-archive fetch failure → 502, storage over limit path exercised via trash/restore accounting
+- [ ] Manual test matrix covering PRD §76 (auth, upload, gallery, download, organization, trash, UI)
+- [x] `npm run typecheck` + `npm run lint` clean (0 errors/0 warnings)
+- [x] `npm run build` clean (`✓ Compiled successfully`; all routes static/dynamic as expected; full route map verified)
+- [ ] Log results; fix discovered issues; record deviations in `PRD.md` (in progress — this phase's log lives here)
+
+**Files:** `vitest.config.mts`, `tests/` (setup, helpers, api suites), `package.json` (`test`, `test:watch`), modified: `scripts/seed-media.ts`, `scripts/seed-trash-test.ts`, `scripts/test-trash.ps1`
 
 **Testing requirements:** above.
 
 **Acceptance criteria:** All PRD §76 items pass or are explicitly tracked with fixes.
+
+**Remaining issues (tracked):**
+- Manual (browser) test matrix still open; UI pages smoke-checked via `test-pages.ps1` only.
+- Rate limiter is per-process in-memory — fine for single-node MVP, swap for Redis when scaling (PRD §75 Scalability).
+- ZIP path writes a temp file per download (archiver backpressure constraint, PRD §59) — acceptable at MVP scale.
 
 ## [ ] Phase 16 — UI/UX Polish
 

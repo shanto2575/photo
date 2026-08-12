@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -15,6 +14,8 @@ import { UploadManager } from "@/components/media/UploadManager";
 import { MediaGrid } from "@/components/media/MediaGrid";
 import { MediaViewer } from "@/components/media/MediaViewer";
 import { MediaSelectionToolbar } from "@/components/media/MediaSelectionToolbar";
+import { MediaFilters } from "@/components/common/MediaFilters";
+import { AddToAlbumDialog } from "@/components/albums/AddToAlbumDialog";
 import { useMedia } from "@/hooks/useMedia";
 import { useMediaViewer } from "@/hooks/useMediaViewer";
 import { useSelection } from "@/hooks/useSelection";
@@ -29,13 +30,14 @@ const SORT_LABELS: { value: MediaSort; label: string }[] = [
   { value: "size-asc", label: "Smallest first" },
 ];
 
-export function GalleryPage({
+function GalleryPageInner({
   baseFilters = {},
   heading = "Media",
   pageSize,
   toolbar = true,
   emptyTitle = "No media yet",
   emptyDescription = "Upload your first memories.",
+  endpoint,
 }: {
   baseFilters?: MediaQuery;
   heading?: string;
@@ -43,22 +45,26 @@ export function GalleryPage({
   toolbar?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
+  endpoint?: string;
 }) {
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  // Global search lives in the navbar and is URL-driven (?search=).
+  const searchParams = useSearchParams();
+  const search = searchParams.get("search") ?? "";
+
   const [sort, setSort] = useState<MediaSort>("newest");
+  const [filters, setFilters] = useState<Partial<MediaQuery>>({});
   const selection = useSelection();
 
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput.trim()), 300);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
-  const filters: MediaQuery = useMemo(
-    () => ({ ...baseFilters, search: search || undefined, sort }),
-    [baseFilters, search, sort],
+  const query: MediaQuery = useMemo(
+    () => ({
+      ...baseFilters,
+      ...filters,
+      search: search || undefined,
+      sort,
+    }),
+    [baseFilters, filters, search, sort],
   );
-  const filtersKey = JSON.stringify(filters);
+  const queryKey = JSON.stringify(query);
 
   const {
     items,
@@ -66,12 +72,13 @@ export function GalleryPage({
     hasMore,
     loading,
     initialLoading,
+    error,
     sentinelRef,
     toggleFavorite,
     prepend,
     removeItem,
     refresh,
-  } = useMedia(filters, { pageSize });
+  } = useMedia(query, { pageSize, endpoint });
 
   const { viewer, openItem, close, next, prev, replaceItem } = useMediaViewer(items);
 
@@ -93,24 +100,30 @@ export function GalleryPage({
     [removeItem, selection, close],
   );
 
+  // Stable per-card callbacks: MediaCard is memoized (Phase 14).
+  const onToggleCardFavorite = useCallback(
+    (item: MediaItem) => void toggleFavorite(item.id),
+    [toggleFavorite],
+  );
+
   const selectAll = useCallback(async () => {
     if (selection.count > 0) {
       selection.clear();
       return;
     }
-    const q = JSON.parse(filtersKey) as MediaQuery;
+    const q = JSON.parse(queryKey) as MediaQuery;
     const qs = new URLSearchParams({ select: "ids" });
     for (const [k, v] of Object.entries(q)) {
       if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
     }
-    const res = await fetch(`/api/media?${qs.toString()}`);
+    const res = await fetch(`${endpoint ?? "/api/media"}?${qs.toString()}`);
     if (!res.ok) {
       toast.error("Failed to load all items");
       return;
     }
     const data = (await res.json()) as { ids: string[] };
     selection.set(data.ids);
-  }, [filtersKey, selection]);
+  }, [queryKey, selection, endpoint]);
 
   const downloadZip = useCallback(async () => {
     const res = await fetch("/api/media/bulk-download", {
@@ -166,6 +179,10 @@ export function GalleryPage({
   }, [selection, refresh]);
 
   const uploadRef = useRef<HTMLInputElement>(null);
+  const [addToAlbumOpen, setAddToAlbumOpen] = useState(false);
+
+  // Show the type tabs only where the page doesn't already fixate the media type.
+  const showTypeTabs = !baseFilters.type && !baseFilters.favorite;
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -181,15 +198,6 @@ export function GalleryPage({
 
         {toolbar && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search by name…"
-                className="h-9 w-52 pl-8"
-              />
-            </div>
             <Select value={sort} onValueChange={(v) => setSort(v as MediaSort)}>
               <SelectTrigger className="h-9 w-44">
                 <SelectValue placeholder="Sort" />
@@ -206,6 +214,10 @@ export function GalleryPage({
         )}
       </div>
 
+      {toolbar && (
+        <MediaFilters value={query} onChange={setFilters} showTypeTabs={showTypeTabs} />
+      )}
+
       <UploadManager onUploaded={prepend} inputRefOverride={uploadRef} />
 
       <MediaGrid
@@ -213,12 +225,14 @@ export function GalleryPage({
         total={total}
         loading={loading}
         initialLoading={initialLoading}
+        error={error}
         hasMore={hasMore}
         sentinelRef={sentinelRef}
         selected={selection.ids}
         onToggleSelect={selection.toggle}
-        onToggleFavorite={(item) => void toggleFavorite(item.id)}
+        onToggleFavorite={onToggleCardFavorite}
         onOpen={openItem}
+        onRetry={refresh}
         emptyTitle={emptyTitle}
         emptyDescription={emptyDescription}
         emptyActionLabel="Upload media"
@@ -235,8 +249,15 @@ export function GalleryPage({
           onFavorite={favoriteSelected}
           onDelete={deleteSelected}
           onClear={selection.clear}
+          onAddToAlbum={() => setAddToAlbumOpen(true)}
         />
       )}
+
+      <AddToAlbumDialog
+        open={addToAlbumOpen}
+        onOpenChange={setAddToAlbumOpen}
+        mediaIds={[...selection.ids]}
+      />
 
       <MediaViewer
         viewer={viewer}
@@ -247,5 +268,21 @@ export function GalleryPage({
         onDeleted={onViewerDeleted}
       />
     </div>
+  );
+}
+
+export function GalleryPage(props: {
+  baseFilters?: MediaQuery;
+  heading?: string;
+  pageSize?: number;
+  toolbar?: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  endpoint?: string;
+}) {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-6xl" />}>
+      <GalleryPageInner {...props} />
+    </Suspense>
   );
 }

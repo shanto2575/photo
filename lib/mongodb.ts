@@ -1,5 +1,6 @@
 import "server-only";
 import { MongoClient, type Db } from "mongodb";
+import { dbNameFromUri } from "@/lib/db-name";
 
 declare global {
   var __mediaVaultMongo: { client: MongoClient; db: Db } | undefined;
@@ -11,18 +12,10 @@ if (!uri) {
 }
 
 function connect() {
-  const dbName = (() => {
-    try {
-      return new URL(uri).pathname.replace(/^\//, "") || "mediavault";
-    } catch {
-      return "mediavault";
-    }
-  })();
-
   const client = new MongoClient(uri, {
     serverSelectionTimeoutMS: 5000,
   });
-  const db = client.db(dbName);
+  const db = client.db(dbNameFromUri(uri));
   return { client, db };
 }
 

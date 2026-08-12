@@ -6,7 +6,8 @@
     "strict": true,
     "baseUrl": "..",
     "paths": {
-      "server-only": ["./scripts/stubs/server-only.ts"]
+      "server-only": ["./scripts/stubs/server-only.ts"],
+      "@/*": ["./*"]
     }
   }
 }

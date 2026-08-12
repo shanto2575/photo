@@ -43,6 +43,8 @@ export interface MediaQuery {
   limit?: number;
   type?: MediaType;
   format?: string;
+  /** Multi-select formats (JPG,PNG,...) — serialized comma-separated. */
+  formats?: string[];
   favorite?: boolean;
   search?: string;
   dateFrom?: string;

@@ -1,10 +1,11 @@
-﻿import "./load-env";
+import "./load-env";
 import fs from "node:fs";
 import path from "node:path";
 import mongoose from "mongoose";
 import { v2 as cloudinary } from "cloudinary";
 import { Media } from "../models/Media";
 import { mediaFolder } from "../lib/cloudinary";
+import { dbNameFromUri } from "../lib/db-name";
 
 const envPath = path.resolve(process.cwd(), ".env.local");
 if (fs.existsSync(envPath)) {
@@ -27,7 +28,7 @@ const PNG_1PX =
 async function main() {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error("MONGODB_URI not set");
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { dbName: dbNameFromUri(uri) });
 
   const now = Date.now();
 

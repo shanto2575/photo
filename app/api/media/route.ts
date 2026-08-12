@@ -6,7 +6,7 @@ import { fetchResource, mediaFolder } from "@/lib/cloudinary";
 import { Media, type MediaDoc } from "@/models/Media";
 import { updateStorageUsed } from "@/lib/storage";
 import { serializeMedia } from "@/lib/serialize";
-import type { MediaSort } from "@/types/media";
+import { parseMediaQuery } from "@/lib/media-query";
 
 export async function POST(request: Request) {
   const session = await requireSession(request);
@@ -75,75 +75,27 @@ export async function POST(request: Request) {
   return NextResponse.json({ media: serializeMedia(doc) }, { status: 201 });
 }
 
-const SORT_MAP: Record<MediaSort, Record<string, 1 | -1>> = {
-  newest: { createdAt: -1 },
-  oldest: { createdAt: 1 },
-  "name-asc": { originalName: 1 },
-  "name-desc": { originalName: -1 },
-  "size-desc": { size: -1 },
-  "size-asc": { size: 1 },
-};
-
-function escapeRegex(input: string): string {
-  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 export async function GET(request: Request) {
   const session = await requireSession(request);
   if (!session.ok) return session.response;
   const userId = session.user.id;
 
   const url = new URL(request.url);
-  const params = url.searchParams;
-
-  const page = Math.max(1, Number(params.get("page") ?? 1) || 1);
-  const limit = Math.min(100, Math.max(1, Number(params.get("limit") ?? 40) || 40));
-  const sortParam = params.get("sort");
-  const sort: MediaSort =
-    sortParam && sortParam in SORT_MAP ? (sortParam as MediaSort) : "newest";
-
-  const filter: Record<string, unknown> = {
-    userId: new mongoose.Types.ObjectId(userId),
-    isDeleted: false,
-  };
-
-  const type = params.get("type");
-  if (type === "image" || type === "video") filter.type = type;
-
-  const format = params.get("format");
-  if (format) filter.format = format.toLowerCase();
-
-  if (params.get("favorite") === "true" || params.get("favorite") === "1") {
-    filter.isFavorite = true;
-  }
-
-  const dateFrom = params.get("dateFrom");
-  if (dateFrom && !Number.isNaN(Date.parse(dateFrom))) {
-    filter.createdAt = { ...(filter.createdAt as object | undefined), $gte: new Date(dateFrom) };
-  }
-  const dateTo = params.get("dateTo");
-  if (dateTo && !Number.isNaN(Date.parse(dateTo))) {
-    filter.createdAt = { ...(filter.createdAt as object | undefined), $lte: new Date(dateTo) };
-  }
-
-  const search = params.get("search");
-  if (search) {
-    filter.originalName = { $regex: escapeRegex(search), $options: "i" };
-  }
+  const { filter, sort, page, limit } = parseMediaQuery(url, userId, { isDeleted: false });
 
   await connectToDatabase();
 
   // Lightweight mode: return every _id of the current filter for "Select All".
   // Bounded loop (cap 20 pages × 1000) to keep memory sane on huge libraries.
-  if (params.get("select") === "ids") {
-    if (params.get("page") || params.get("limit")) {
+  if (url.searchParams.get("select") === "ids") {
+    if (url.searchParams.get("page") || url.searchParams.get("limit")) {
       return NextResponse.json({ error: "select=ids ignores page/limit" }, { status: 400 });
     }
     const ids: string[] = [];
     for (let p = 0; p < 20; p += 1) {
       const batch = (await Media.find(filter)
         .select("_id")
-        .sort(SORT_MAP[sort])
+        .sort(sort)
         .skip(p * 1000)
         .limit(1000)
         .lean()
@@ -151,12 +103,15 @@ export async function GET(request: Request) {
       ids.push(...batch.map((d) => d._id.toString()));
       if (batch.length < 1000) break;
     }
-    return NextResponse.json({ ids, total: ids.length });
+    return NextResponse.json(
+      { ids, total: ids.length },
+      { headers: { "Cache-Control": "no-store" } }, // private, always-fresh (Phase 14)
+    );
   }
 
   const [docs, total] = await Promise.all([
     Media.find(filter)
-      .sort(SORT_MAP[sort])
+      .sort(sort)
       .skip((page - 1) * limit)
       .limit(limit)
       .lean()
@@ -170,5 +125,5 @@ export async function GET(request: Request) {
     page,
     limit,
     hasMore: page * limit < total,
-  });
+  }, { headers: { "Cache-Control": "no-store" } }); // private, always-fresh (Phase 14)
 }

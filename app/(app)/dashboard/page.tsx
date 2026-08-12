@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { auth } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/mongoose";
 import { Media } from "@/models/Media";
-import { getUserStorage } from "@/lib/storage";
+import { getStorageOverview } from "@/lib/storage";
 import { formatBytes } from "@/lib/config";
 import { GalleryPage } from "@/components/media/GalleryPage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,13 +24,8 @@ export default async function DashboardPage() {
     Media.countDocuments({ ...base, type: "image" }),
     Media.countDocuments({ ...base, type: "video" }),
     Media.countDocuments({ ...base, isFavorite: true }),
-    getUserStorage(userId),
+    getStorageOverview(userId),
   ]);
-
-  const percent =
-    storage.storageLimit > 0
-      ? Math.min(100, Math.round((storage.storageUsed / storage.storageLimit) * 100))
-      : 0;
 
   const stats = [
     { label: "Total media", value: String(total), icon: ImageIcon },
@@ -71,13 +66,23 @@ export default async function DashboardPage() {
         </CardHeader>
         <CardContent>
           <p className="text-2xl font-semibold tabular-nums">
-            {formatBytes(storage.storageUsed)}
+            {formatBytes(storage.used)}
             <span className="text-sm font-normal text-muted-foreground">
               {" "}
-              of {formatBytes(storage.storageLimit)}
+              of {formatBytes(storage.limit)}
             </span>
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{percent}% used</p>
+          <p className="mt-1 text-xs text-muted-foreground">{storage.percent}% used</p>
+          <p className="mt-2 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <ImageIcon className="h-3 w-3" aria-hidden="true" />
+              Images {formatBytes(storage.images)}
+            </span>
+            <span className="flex items-center gap-1">
+              <Video className="h-3 w-3" aria-hidden="true" />
+              Videos {formatBytes(storage.videos)}
+            </span>
+          </p>
         </CardContent>
       </Card>
 

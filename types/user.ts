@@ -11,13 +11,12 @@ export interface UserRecord {
   updatedAt: string;
 }
 
-export interface StorageUsage {
-  total: number;
+/** Client-safe storage overview (`GET /api/storage`). `used` is derived from
+ * live `Media.size` sums (PRD §38); `limit` comes from the user record. */
+export interface StorageInfo {
+  used: number;
+  limit: number;
+  percent: number;
   images: number;
   videos: number;
-  limit: number;
-  count: number;
-  photos: number;
-  videosCount: number;
-  favorites: number;
 }

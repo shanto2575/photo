@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { MediaCard } from "@/components/media/MediaCard";
 import { MediaSkeletonGrid } from "@/components/media/MediaSkeletonGrid";
 import { EmptyState } from "@/components/media/EmptyState";
@@ -11,12 +12,14 @@ export function MediaGrid({
   total,
   loading,
   initialLoading,
+  error,
   hasMore,
   sentinelRef,
   selected,
   onToggleSelect,
   onToggleFavorite,
   onOpen,
+  onRetry,
   emptyTitle = "No media yet",
   emptyDescription,
   emptyActionLabel,
@@ -26,12 +29,14 @@ export function MediaGrid({
   total: number;
   loading: boolean;
   initialLoading: boolean;
+  error: string | null;
   hasMore: boolean;
   sentinelRef: React.RefObject<HTMLDivElement | null>;
   selected: Set<string>;
   onToggleSelect: (id: string) => void;
   onToggleFavorite: (item: MediaItem) => void;
   onOpen?: (item: MediaItem) => void;
+  onRetry?: () => void;
   emptyTitle?: string;
   emptyDescription?: string;
   emptyActionLabel?: string;
@@ -39,6 +44,21 @@ export function MediaGrid({
 }) {
   if (initialLoading) {
     return <MediaSkeletonGrid />;
+  }
+
+  if (error && !items.length) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-16 text-center" role="alert">
+        <TriangleAlert className="h-10 w-10 text-destructive/70" />
+        <h3 className="text-lg font-semibold">Something went wrong</h3>
+        <p className="max-w-sm text-sm text-muted-foreground">{error}</p>
+        {onRetry && (
+          <Button className="mt-3" variant="outline" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </div>
+    );
   }
 
   if (!items.length) {

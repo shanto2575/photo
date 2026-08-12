@@ -6,11 +6,14 @@ import type { MediaItem, MediaListResponse, MediaQuery } from "@/types/media";
 interface UseMediaOptions {
   /** default = filters.limit ?? 40 */
   pageSize?: number;
+  /** API base path returning MediaListResponse; default /api/media */
+  endpoint?: string;
   enabled?: boolean;
 }
 
 export function useMedia(filters: MediaQuery, opts: UseMediaOptions = {}) {
   const pageSize = opts.pageSize ?? filters.limit ?? 40;
+  const endpoint = opts.endpoint ?? "/api/media";
   const enabled = opts.enabled ?? true;
   const [items, setItems] = useState<MediaItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -21,12 +24,20 @@ export function useMedia(filters: MediaQuery, opts: UseMediaOptions = {}) {
   const [page, setPage] = useState(1);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const inFlight = useRef(false);
+  // Monotonic request id: results from an older request (superseded by a
+  // filter change or a refresh) are discarded instead of rendered (Phase 14).
+  const reqSeq = useRef(0);
 
   const filtersKey = useMemo(() => JSON.stringify(filters), [filters]);
 
   const loadPage = useCallback(
     async (p: number, replace: boolean) => {
-      if (inFlight.current || !enabled) return;
+      if (!enabled) return;
+      // Append (infinite scroll) during a flight is dropped — the sentinel
+      // refires. Replace loads (mount / filter change / refresh) always
+      // proceed and supersede anything older via the request id.
+      if (inFlight.current && !replace) return;
+      const seq = ++reqSeq.current;
       inFlight.current = true;
       setLoading(true);
       try {
@@ -35,23 +46,28 @@ export function useMedia(filters: MediaQuery, opts: UseMediaOptions = {}) {
         for (const [k, v] of Object.entries(q)) {
           if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
         }
-        const res = await fetch(`/api/media?${qs.toString()}`);
+        const res = await fetch(`${endpoint}?${qs.toString()}`);
         if (!res.ok) throw new Error(`Failed to load media (HTTP ${res.status})`);
         const data = (await res.json()) as MediaListResponse;
+        if (seq !== reqSeq.current) return; // superseded — drop the payload
         setItems((prev) => (replace ? data.items : [...prev, ...data.items]));
         setTotal(data.total);
         setHasMore(data.hasMore);
         setPage(p);
         setError(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load media");
-      } finally {
-        inFlight.current = false;
-        setLoading(false);
         setInitialLoading(false);
+      } catch (err) {
+        if (seq !== reqSeq.current) return;
+        setError(err instanceof Error ? err.message : "Failed to load media");
+        setInitialLoading(false);
+      } finally {
+        if (seq === reqSeq.current) {
+          inFlight.current = false;
+          setLoading(false);
+        }
       }
     },
-    [enabled, filtersKey, pageSize],
+    [enabled, endpoint, filtersKey, pageSize],
   );
 
   useEffect(() => {
