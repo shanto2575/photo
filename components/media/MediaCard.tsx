@@ -66,7 +66,7 @@ export const MediaCard = memo(function MediaCard({
         </span>
       )}
 
-      <span className="absolute left-1.5 top-1.5 hidden group-hover:block">
+      <span className="absolute left-1.5 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
         <button
           type="button"
           aria-label={selected ? "Deselect" : "Select"}
@@ -91,7 +91,7 @@ export const MediaCard = memo(function MediaCard({
           e.stopPropagation();
           onToggleFavorite(item);
         }}
-        className={`absolute bottom-1.5 right-1.5 hidden rounded-full p-1.5 transition-opacity group-hover:block ${
+        className={`absolute bottom-1.5 right-1.5 rounded-full p-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 ${
           item.isFavorite ? "text-red-500" : "text-white/80 hover:text-white"
         }`}
       >

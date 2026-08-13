@@ -32,6 +32,10 @@ export function UploadManager({
   );
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // The effective input is either the caller-provided ref (empty-state "Upload
+  // media" button on gallery/album pages) or the internal one — the dropzone
+  // must always target whichever ref is actually attached to the <input>.
+  const effectiveInputRef = inputRefOverride ?? inputRef;
   const lastTally = useRef({ completed: 0, failed: 0 });
   const notified = useRef(false);
 
@@ -57,7 +61,7 @@ export function UploadManager({
   return (
     <div className={className}>
       <input
-        ref={inputRefOverride ?? inputRef}
+        ref={effectiveInputRef}
         type="file"
         multiple
         className="sr-only"
@@ -70,7 +74,7 @@ export function UploadManager({
 
       <button
         type="button"
-        onClick={() => inputRef.current?.click()}
+        onClick={() => effectiveInputRef.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);

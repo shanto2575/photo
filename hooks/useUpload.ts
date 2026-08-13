@@ -176,7 +176,11 @@ export function useUpload(onUploaded?: (media: MediaItem) => void) {
         const registerRes = await fetch("/api/media", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ publicId: cloudRes.public_id, type: signature.resource_type }),
+          body: JSON.stringify({
+            publicId: cloudRes.public_id,
+            type: signature.resource_type,
+            originalName: item.file.name,
+          }),
         });
         if (signal.aborted) return;
         if (!registerRes.ok) {

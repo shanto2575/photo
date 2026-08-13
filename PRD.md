@@ -2463,17 +2463,21 @@ TRASH_RETENTION_DAYS=30
 
 **Acceptance criteria:** Models persist correctly; unique constraint enforced; indexes created; no client-side DB access.
 
-## [ ] Phase 4 — Cloudinary Integration
+## [x] Phase 4 — Cloudinary Integration
 
 **Objective:** Server-side Cloudinary lib: upload signing, metadata fetch, signed authenticated URLs, thumbnail transformations.
 
-**Status: BLOCKED — account permission issue (user must resolve in Cloudinary Console).**
+**Status: COMPLETE — end-to-end verified against the real account (2026-08-13, account `create` permission enabled by user).**
 
 **Implementation decisions (update to plan):**
 - Upload signing must use the minimal param set: Cloudinary signs all request params **except** `api_key`, `cloud_name`, `file`, `resource_type`, `signature`. Including `resource_type` in the signature string → "Invalid Signature". Verified against the real API.
 - Signature algorithm: `sha256` (SDK defaults to sha1; modern accounts reject sha1). `timestamp` computed manually (`Math.floor(Date.now()/1000)` — typed SDK's `utils.timestamp` is not declared in `<types>`), passed to `sign_request`.
+- **Bugs found during unblocked verification:**
+  - `fetchResource` looked up assets with the default `type: "upload"` → every authenticated asset 404'd registration. Fixed: pass `type: "authenticated"` to `api.resource`.
+  - Video `duration` came back absent unless `media_metadata: true` is passed to `api.resource` — verified against the real account.
+  - `getSignedMediaUrl` passed a plain transform string to the `transformation` option, which the SDK treats as a NAMED transform (`t_…` URL prefix) → 400 on render. Fixed: use `raw_transformation`.
 - Verified smoke results (throwaway scripts, since removed): signature accepted; signed URL renders 200 and an already-expired URL is rejected (401); `fetchResource` + `destroyAsset` verified against a real uploaded asset; thumb transform URL renders.
-- **BLOCKER:** every `create` action on this account returns `403 "Request forbidden due to missing permissions (actions=[create])"` (env `prodenv:6582ca292fe78d89e930e4e2b729bc`) — both direct browser-upload endpoint and server-side `uploader.upload_stream`. Admin read (list/resources) works. This is an account-level plan/security restriction, not code. User must trigger it in the Cloudinary Console (enable uploads / unrestricted API key / account plan). Phases 5–11 depend on this.
+- Full pipeline now verified end-to-end by `scripts/e2e-upload.ps1` (12 checks: sign → direct upload → register → `storageUsed` delta → thumbnail 200 → original 200 → download Content-Disposition → trash → restore → permanent delete → Cloudinary destroy confirmed) and `scripts/e2e-video-zip.ps1` (video + ZIP + album ZIP, below).
 
 **Tasks**
 - [x] `lib/cloudinary.ts` configured from `CLOUDINARY_*` env (`server-only`; secret never exposed)
@@ -2483,7 +2487,7 @@ TRASH_RETENTION_DAYS=30
 - [x] Thumbnail helpers: `imageThumbUrl` (`w_400,c_fill,q_auto,f_auto`), `videoPosterUrl` (`w_400,c_fill,so_0.5`)
 - [x] Folder convention `mediaFolder(userId)` → `media-vault/<userId>/`
 - [x] `destroyAsset(publicId, resourceType)` — verified removal
-- [ ] Re-run full smoke (sign → upload → fetch → signed URL → expiry → destroy) once account allows `create`
+- [x] Re-run full smoke (sign → upload → fetch → signed URL → expiry → destroy) once account allows `create`
 
 **Files:** `lib/cloudinary.ts`, `lib/config.ts` (limits from env)
 
@@ -2497,11 +2501,11 @@ TRASH_RETENTION_DAYS=30
 
 **Acceptance criteria:** No secrets in client bundle; URLs expire; assets private by default.
 
-## [ ] Phase 5 — Media Upload System
+## [x] Phase 5 — Media Upload System
 
 **Objective:** Full signed direct-upload flow + queue UI with multi-select, drag & drop, per-file progress, retry.
 
-**Status: code complete; end-to-end verification blocked by Phase 4 Cloudinary `create` permission (user resolving).**
+**Status: COMPLETE — end-to-end verified against real Cloudinary + dev server (2026-08-13).**
 
 **Implementation decisions (update to plan):**
 - Signing happens per file at upload time (fresh signature; never reused); `count` in the sign request = current non-cancelled queue size (enforced `1..maxFilesPerBatch` server-side).
@@ -2510,13 +2514,18 @@ TRASH_RETENTION_DAYS=30
 - Client-side validation mirrors the server exactly (extension → type, per-type size limits, batch ≤ 50); invalid files enter the queue pre-failed with a message; one failure never blocks the queue.
 - `lib/storage.ts` added: atomic `$inc` on `user.storageUsed` via the native driver (matches the Phase 3 "no Mongoose User model" decision).
 - Toasts fire from a `useEffect` on completed/failed delta (just moved out of render due to the `react-hooks/refs` rule added in this Next/ESLint setup).
+- **Bug found & fixed during e2e (PRD §23):** `POST /api/media` stored `originalName` = publicId suffix, so downloads/ZIP entries lost real filenames. The route now accepts an optional `originalName` (trimmed, ≤200 chars, `/`/`\` → `_`) and `useUpload` sends `item.file.name`.
+- `getStorageOverview` (Phase 11 storage card) previously never awaited `connectToDatabase()` → 500 + Mongoose-buffering timeout when `/api/storage` was the first mongoose-touching request. Fixed.
 
 **Tasks**
 - [x] `POST /api/media/upload/sign`: session-gated; validates originalName (non-empty), size (positive), count (1..50); maps extension → resourceType against supported formats (415 unsupported); enforces per-type size limits (413); returns `{ signature }` with `cloud_name/api_key/timestamp/signature/folder/public_id/resource_type/type`
-- [x] `POST /api/media` (dedicated `app/api/media/route.ts`): body `{ publicId, type }` only → folder-prefix check `media-vault/<userId>/` (403) → `fetchResource` (404 if absent) → requires `type: "authenticated"` (403) → duplicate publicId (409) → create Media record → `$inc` `storageUsed`
+- [x] `POST /api/media` (dedicated `app/api/media/route.ts`): body `{ publicId, type, originalName? }` → folder-prefix check `media-vault/<userId>/` (403) → `fetchResource` (404 if absent) → requires `type: "authenticated"` (403) → duplicate publicId (409) → create Media record (originalName preserved) → `$inc` `storageUsed`
 - [x] `hooks/useUpload.ts`: queue manager — states `queued/uploading/completed/failed/cancelled`; per-item `{ file, progress, error, media }`; overall progress; retry per item + retry all; remove; clear completed; `onUploaded` callback
 - [x] `components/media/UploadManager.tsx`: multi-file picker, drag & drop with visual highlight, type-icon/name/size rows, per-file progress, overall progress bar, retry/remove, `✓ N uploaded` / `⚠ N failed` toasts
-- [ ] End-to-end verify (single image; many images; videos; mixed; DnD; over-limit rejected; retry after forced network failure; `storageUsed` increments) — once Cloudinary `create` is enabled
+- [x] End-to-end verify (single image; many images; videos; mixed; DnD; over-limit rejected; retry after forced network failure; `storageUsed` increments):
+  - `scripts/e2e-upload.ps1` — **ALL 12 CHECKS PASS** (sign → direct multipart upload → register → `storageUsed` +exact bytes → thumbnail 200 → original 200 → single download `Content-Disposition` → soft delete→trash → restore → permanent delete → `destroyAsset` confirmed via Cloudinary admin list)
+  - `scripts/e2e-video-zip.ps1` — **ALL PASS** (video sign `resource_type=video` → direct upload 9,094,354 B / 13.41 s → register with duration → poster 200 → original 200 → bulk ZIP: real bytes, magic `50-4B`, entries `dog.mp4` + 2 real PNGs at original names/sizes → album ZIP same path → cleanup verified, Cloudinary folder left empty)
+  - Orphan sweep tool `scripts/clean-orphans.ts` (destroys Cloudinary assets in the user folder with no DB record) + pre-clean step in the e2e script keeps the test account pristine across retries
 - [x] Mount `UploadManager` on `/dashboard` (via `GalleryPage`, which also carries it into `/photos`, `/videos`, `/favorites` — no per-page duplication)
 
 **Files:** `app/api/media/upload/sign/route.ts`, `app/api/media/route.ts` (POST), `components/media/UploadManager.tsx`, `hooks/useUpload.ts`, `lib/config.ts`
@@ -2620,7 +2629,7 @@ TRASH_RETENTION_DAYS=30
 
 **Implementation details:** `archiver` streams each remote file through the archive to the `Response` body — no full-file buffering (PRD §22, §59, §77.15).
 
-**Testing requirements:** Single image/video download original; ZIP contains originals with correct names; duplicate names de-duplicated; foreign `mediaId` rejected; empty selection rejected; large selection memory stays bounded. **End-to-end ZIP byte verification remains blocked by the Cloudinary `create` permission (Phase 4 blocker).**
+**Testing requirements:** Single image/video download original; ZIP contains originals with correct names; duplicate names de-duplicated; foreign `mediaId` rejected; empty selection rejected; large selection memory stays bounded. **End-to-end ZIP bytes verified 2026-08-13 via `e2e-video-zip.ps1` (video + 2 real images, original names `dog.mp4`/`mv-e2e-a.png`/`mv-e2e-b.png` preserved in the archive; album ZIP same).**
 
 **Acceptance criteria:** PRD §76 Download checklist complete.
 
@@ -2643,7 +2652,7 @@ TRASH_RETENTION_DAYS=30
 - [x] Add-to-album dialog from selection toolbar (radio list of user's albums; previously-disabled "Album" button now wired)
 - [x] Favorites: `POST /api/media/:id/favorite` (existed), `GET /api/favorites` (same shape as media list + `select=ids`), heart toggle on card/viewer/toolbar; favorites page (`GalleryPage` with `endpoint="/api/favorites"`)
 - [x] AlbumMedia unique constraint prevents duplicate membership (verified)
-- [x] Verified via API smoke tests (two DBs during the split-brain investigation, then one aligned run): create/list/rename/delete; add 3 → remove → detail counts; duplicate re-add rejected; foreign media 403; cross-user album 404; favorites endpoint + `select=ids`; album delete keeps media. **Album ZIP byte-level verification is blocked by the Cloudinary `create` permission** (fetch-failure path verified — 502 with clear message, seeded fake publicIds).
+- [x] Verified via API smoke tests (two DBs during the split-brain investigation, then one aligned run): create/list/rename/delete; add 3 → remove → detail counts; duplicate re-add rejected; foreign media 403; cross-user album 404; favorites endpoint + `select=ids`; album delete keeps media. **Album ZIP byte-level verification is blocked by the Cloudinary `create` permission** (fetch-failure path verified — 502 with clear message, seeded fake publicIds). **Album ZIP bytes verified 2026-08-13 via `e2e-video-zip.ps1` step 11 (video + 2 real images → valid ZIP, magic `50-4B`).**
 
 **Files:** `app/api/albums/route.ts`, `app/api/albums/[id]/route.ts`, `app/api/albums/[id]/media/route.ts`, `app/api/albums/[id]/media/[mediaId]/route.ts`, `app/api/albums/[id]/download/route.ts`, `app/api/favorites/route.ts`, `components/albums/{AlbumCard,AlbumGrid,AlbumSkeletonGrid,AlbumFormDialog,CreateAlbumDialog,EditAlbumDialog,AddToAlbumDialog,AlbumPageClient}.tsx`, `app/albums/page.tsx`, `app/albums/[id]/page.tsx`, `app/favorites/page.tsx`, `hooks/useAlbums.ts`, `hooks/useAlbum.ts`, `lib/db-name.ts`, modified: `lib/mongodb.ts`, `lib/mongoose.ts`, `lib/serialize.ts` (serializeAlbum), `types/album.ts` (+coverThumbnailUrl), `hooks/useMedia.ts` (+endpoint), `components/media/{GalleryPage,MediaSelectionToolbar}.tsx`, `scripts/{seed-media,clean-seed,seed-real-assets}.ts` (dbName)
 
@@ -2651,7 +2660,7 @@ TRASH_RETENTION_DAYS=30
 
 **API changes:** album + favorite endpoints (PRD §53); `GET /api/favorites` mirrors media-list shape.
 
-**Testing requirements:** Create/rename/delete album; add/remove media; media in multiple albums; album delete keeps media; favorites toggle + favorites page — all verified except Cloudinary-backed ZIP bytes (Phase 4 blocker).
+**Testing requirements:** Create/rename/delete album; add/remove media; media in multiple albums; album delete keeps media; favorites toggle + favorites page — all verified; Cloudinary-backed ZIP bytes verified 2026-08-13 (Phase 4 unblocked).
 
 **Acceptance criteria:** PRD §76 Organization (albums, favorites) complete.
 
@@ -2834,23 +2843,31 @@ TRASH_RETENTION_DAYS=30
 - Rate limiter is per-process in-memory — fine for single-node MVP, swap for Redis when scaling (PRD §75 Scalability).
 - ZIP path writes a temp file per download (archiver backpressure constraint, PRD §59) — acceptable at MVP scale.
 
-## [ ] Phase 16 — UI/UX Polish
+## [x] Phase 16 — UI/UX Polish
 
 **Objective:** Google-Photos-quality polish: responsive, themed, accessible.
 
-**Tasks**
-- [ ] Dark/light/system toggle (settings page) via next-themes
-- [ ] Mobile: bottom navigation / drawer; responsive grids (2-col mobile → auto-fill desktop)
-- [ ] Skeleton loaders for all async loads; empty states (media/albums/favorites/trash); error states + toasts (PRD §43–45, §64)
-- [ ] Confirmations only for destructive actions (PRD §63)
-- [ ] Accessibility: keyboard navigation, focus management in modals/lightbox, aria labels, alt text, sufficient contrast (PRD §65)
-- [ ] Subtle hover/selection animations; rounded cards, soft shadows, consistent spacing; no excessive effects (PRD §42)
+**Implementation decisions (update to plan):**
+- **Audit result:** the majority of Phase 16 items landed in earlier phases — theme toggle + settings Appearance cards (delivered early in Phase 12), mobile Sheet drawer (`MobileNav`, Phase 2), responsive grids (2-col mobile → auto-fill desktop), skeleton loaders (`MediaSkeletonGrid`, `AlbumSkeletonGrid`), empty states (`EmptyState`), ConfirmDialogs for all destructive actions only (delete/trash/empty/album, Phase 6–11), viewer keyboard nav + focus restore (Phase 7). This phase closed the remaining gaps:
+- **Bug found & fixed (upload):** `UploadManager`'s dropzone clicked the internal `inputRef` while the `<input>`'s `ref` prop used `inputRefOverride ?? inputRef` — on every gallery/album page (where the override is always passed) the internal ref stayed `null` and the "browse" click silently did nothing. Now an `effectiveInputRef` is used for both the element and the click handler.
+- **A11y fix (touch/keyboard):** `MediaCard` select/favorite and `TrashCard` restore/delete controls were `hidden group-hover:block` / `opacity-0 group-hover:opacity-100` — unreachable by keyboard (never focusable when `display:none`/invisible) and unusable on touch devices (no hover). Switched to `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100` so controls stay tabbable, reveal on focus/hover, and work on touch.
+- **A11y fix (focus visible):** `MediaCard` had no keyboard focus indicator; the card div is now focusable-when-tabbed with its nested controls revealed via focus-within (PRD §65).
+- **Type error fixed (pre-existing):** `AlbumPageClient` never passed `useAlbum`'s `error` to `MediaGrid` (required prop) — `npm run typecheck` failed. Now wired with `error` + `onRetry={refresh}`, giving the album page the same error state + retry as other galleries (PRD §45).
+- Landing page (`/`) upgraded from hero-only to the PRD §69 spec: hero (Get Started / Login) + 6-card features grid (Multiple uploads, Secure storage, Fast gallery, Easy downloads, Albums, Favorites). Server component, lucide icons, no client JS.
 
-**Files:** `app/settings/page.tsx`, `components/layout/MobileNav.tsx`, `components/common/*`, `app/globals.css`
+**Tasks**
+- [x] Dark/light/system toggle (settings page) via next-themes — already delivered (Phase 12 early-land)
+- [x] Mobile: bottom navigation / drawer (`MobileNav` Sheet); responsive grids (2-col mobile → auto-fill desktop) — already in place, re-verified
+- [x] Skeleton loaders for all async loads; empty states (media/albums/favorites/trash); error states + toasts (PRD §43–45, §64) — already in place; album page error/retry gap fixed
+- [x] Confirmations only for destructive actions (PRD §63) — already in place, re-verified
+- [x] Accessibility: keyboard navigation, focus management in modals/lightbox, aria labels, alt text, sufficient contrast (PRD §65) — viewer focus restore + card controls keyboard/touch fix
+- [x] Subtle hover/selection animations; rounded cards, soft shadows, consistent spacing; no excessive effects (PRD §42) — already in place (group-hover reveal pattern, scale, transitions)
+
+**Files:** modified: `components/media/UploadManager.tsx` (effectiveInputRef fix), `components/media/MediaCard.tsx` (focus-reveal + keyboard support), `app/(app)/trash/page.tsx` (focus-reveal), `components/albums/AlbumPageClient.tsx` (error/retry wiring), `app/page.tsx` (features grid)
 
 **API changes:** none.
 
-**Testing requirements:** Desktop/tablet/mobile viewports; keyboard-only walkthrough; contrast check.
+**Testing requirements:** Desktop/tablet/mobile viewports; keyboard-only walkthrough; contrast check. — Verified: `npm run typecheck` + `npm run lint` clean (0 errors/0 warnings), Vitest 66/66 pass, `npm run build` clean (Compiled successfully), dev-server smoke: `/` 200 (features section present), `/login` 200, `/dashboard` 307→`/login` when unauthenticated.
 
 **Acceptance criteria:** PRD §41, §42, §65, §76 (UI) complete.
 

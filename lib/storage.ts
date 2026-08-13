@@ -2,6 +2,7 @@ import "server-only";
 import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import { getMongoDb } from "@/lib/mongodb";
+import { connectToDatabase } from "@/lib/mongoose";
 import { storageLimitBytes } from "@/lib/config";
 import { Media } from "@/models/Media";
 import type { UserRecord } from "@/types/user";
@@ -41,6 +42,7 @@ export async function getUserStorage(userId: string): Promise<{
  * dashboard server component.
  */
 export async function getStorageOverview(userId: string): Promise<StorageInfo> {
+  await connectToDatabase();
   const oid = new mongoose.Types.ObjectId(userId);
   const rows = (await Media.aggregate<{ _id: string; total: number }>([
     { $match: { userId: oid, isDeleted: false } },

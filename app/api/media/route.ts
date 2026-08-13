@@ -19,13 +19,22 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const { publicId, type } = (body ?? {}) as { publicId?: unknown; type?: unknown };
+  const { publicId, type, originalName } = (body ?? {}) as {
+    publicId?: unknown;
+    type?: unknown;
+    originalName?: unknown;
+  };
   if (typeof publicId !== "string" || !publicId) {
     return NextResponse.json({ error: "publicId is required" }, { status: 400 });
   }
   if (type !== "image" && type !== "video") {
     return NextResponse.json({ error: "type must be image or video" }, { status: 400 });
   }
+  // Optional original filename (PRD §23: preserve on download/zip).
+  const safeName =
+    typeof originalName === "string" && originalName.trim()
+      ? originalName.trim().slice(0, 200).replace(/[\/\\]/g, "_")
+      : null;
 
   // Defense-in-depth: the folder prefix must match THIS user (PRD §77.7).
   if (!publicId.startsWith(`${mediaFolder(userId)}/`)) {
@@ -55,7 +64,7 @@ export async function POST(request: Request) {
   const doc = await Media.create({
     userId: new mongoose.Types.ObjectId(userId),
     type,
-    originalName: publicId.split("/").pop() ?? publicId,
+    originalName: safeName ?? (publicId.split("/").pop() ?? publicId),
     url: info.secureUrl,
     thumbnailUrl: "",
     publicId,

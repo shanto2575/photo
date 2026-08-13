@@ -153,4 +153,32 @@ describe("POST /api/media (register uploaded asset)", () => {
     expect(body.media.resourceType).toBe("video");
     expect(vi.mocked(updateStorageUsed)).toHaveBeenCalledWith(TEST_USER_A.id, 4096);
   });
+
+  it("preserves the client's originalName on registration", async () => {
+    const res = await POST(jsonRequest("http://localhost/api/media", {
+      method: "POST",
+      body: JSON.stringify({ publicId: PUBLIC_ID, type: "image", originalName: "summer vacation.jpg" }),
+    }));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.media.originalName).toBe("summer vacation.jpg");
+  });
+
+  it("sanitizes originalName (trim, cap, path separators) and falls back to publicId suffix", async () => {
+    const res = await POST(jsonRequest("http://localhost/api/media", {
+      method: "POST",
+      body: JSON.stringify({ publicId: PUBLIC_ID, type: "image", originalName: "  a/b\\c.jpg  " }),
+    }));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.media.originalName).toBe("a_b_c.jpg");
+
+    media.store!.reset();
+    const res2 = await POST(jsonRequest("http://localhost/api/media", {
+      method: "POST",
+      body: JSON.stringify({ publicId: PUBLIC_ID, type: "image" }),
+    }));
+    expect(res2.status).toBe(201);
+    expect((await res2.json()).media.originalName).toBe("my-photo.jpg");
+  });
 });

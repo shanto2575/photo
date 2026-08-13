@@ -48,7 +48,7 @@ function TrashCard({
           {formatDeletedAt(item.deletedAt)}
         </p>
       </div>
-      <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
         <Button
           type="button"
           size="icon"

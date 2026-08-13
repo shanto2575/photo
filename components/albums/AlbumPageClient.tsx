@@ -27,6 +27,7 @@ export function AlbumPageClient({ albumId }: { albumId: string }) {
     hasMore,
     loading,
     initialLoading,
+    error,
     sentinelRef,
     refresh,
     updateAlbum,
@@ -245,6 +246,8 @@ export function AlbumPageClient({ albumId }: { albumId: string }) {
         onToggleSelect={selection.toggle}
         onToggleFavorite={(item) => void toggleFavorite(item.id)}
         onOpen={openItem}
+        error={error}
+        onRetry={refresh}
         emptyTitle="This album is empty"
         emptyDescription="Add media from the gallery or use the Add media button."
         emptyActionLabel="Add media"

@@ -91,6 +91,12 @@ export async function fetchResource(
 ): Promise<CloudinaryResourceInfo> {
   const res = await cloudinary.api.resource(publicId, {
     resource_type: resourceType,
+    // All app assets are uploaded with type=authenticated (PRD Architecture
+    // Decisions); the default "upload" type lookup would 404 every asset.
+    type: "authenticated",
+    // media_metadata is required for video `duration` — verified against the
+    // real account (absent without it).
+    media_metadata: true,
     image_metadata: false,
     colors: false,
     faces: false,
@@ -150,7 +156,10 @@ export function getSignedMediaUrl(
   return cloudinary.url(publicId, {
     resource_type: resourceType,
     type: "authenticated",
-    transformation,
+    // raw_transformation (not `transformation`): a plain string passed to
+    // `transformation` is treated as a NAMED transform (t_... prefix in the
+    // URL) and 400s — verified against the real account.
+    raw_transformation: transformation,
     flags,
     sign_url: true,
     expires_at: expiresAt,
