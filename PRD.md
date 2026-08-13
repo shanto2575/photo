@@ -29,7 +29,7 @@ The main purpose of this application is to allow users to:
 * View images in a gallery
 * Play videos directly in the browser
 * Download individual images/videos
-* Select multiple files and download them as a ZIP
+* Select multiple files and download them as direct individual files (sequential queue — no ZIP)
 * Create albums
 * Mark media as favorites
 * Search and filter media
@@ -548,50 +548,29 @@ Example:
 [ Download 4 Items ]
 ```
 
-When multiple files are selected:
+Downloads are **always direct individual files — never ZIP archives** (ZIP is deferred to a separate optional feature if ever explicitly requested). The server exposes one download endpoint; multi-select triggers it once per selected file through a controlled **sequential download queue** on the client:
 
 ```text
 Selected files
        ↓
-Backend
+Sequential queue (one at a time)
        ↓
-Create ZIP
+GET /api/media/{id}/download
        ↓
-media.zip
+Original file bytes (attachment)
        ↓
 Browser Download
 ```
 
-The ZIP should contain the original files.
-
-Example:
-
-```text
-media.zip
-
-├── IMG_001.jpg
-├── IMG_002.jpg
-├── IMG_003.jpg
-└── VIDEO_001.mp4
-```
-
-For large selections, implement streaming or another memory-efficient ZIP strategy rather than loading all files into server memory at once.
+Each download is tracked individually (per-file progress `N of total`, per-file failures reported), and a small delay between files keeps the browser's multi-download prompt manageable. Browsers may still ask to allow multiple downloads for large selections — that is an accepted platform limitation.
 
 ---
 
 # 23. Download Naming
 
-Downloaded single files should preserve their original filename when possible.
+Downloaded files should preserve their original filename when possible.
 
-For bulk downloads:
-
-```text
-media-2026-08-11.zip
-```
-
-or another meaningful generated filename.
-
-Avoid filename collisions inside ZIP files.
+The single-file endpoint returns the original filename via `Content-Disposition` (RFC 5987 `filename*` for non-ASCII names), so every download — individual or queued multi-select — keeps the user's original name with its extension.
 
 ---
 
@@ -1137,7 +1116,6 @@ Handle:
 * Network failure
 * Authentication failure
 * Download failure
-* ZIP generation failure
 * Permission errors
 
 Use clear toast notifications.
@@ -1606,15 +1584,15 @@ Return/download file
 ```text
 User selects files
         ↓
-POST /api/media/bulk-download
+Sequential download queue (client)
+        ↓
+GET /api/media/{id}/download (once per file)
         ↓
 Verify ownership of every selected media
         ↓
-Collect original files
+Stream the original file from Cloudinary
         ↓
-Create ZIP efficiently
-        ↓
-Return ZIP download
+Return original file (attachment)
 ```
 
 Do not allow arbitrary external URLs to be passed by the client for download.
@@ -2020,7 +1998,7 @@ Implement:
 Single image download
 Single video download
 Multi-select
-ZIP download
+Direct download queue (individual files, no ZIP)
 Download authorization
 ```
 
@@ -2197,7 +2175,7 @@ The project is considered complete when:
 * [ ] Single image can be downloaded
 * [ ] Single video can be downloaded
 * [ ] Multiple media can be selected
-* [ ] Multiple media can be downloaded as ZIP
+* [ ] Multiple media download as direct individual files (sequential queue; no ZIP)
 * [ ] Downloads contain original files
 * [ ] Download authorization is enforced
 
@@ -2250,7 +2228,7 @@ When implementing this PRD:
 12. Use original media only when viewing/downloading the original.
 13. Implement pagination for media.
 14. Make bulk operations safe and efficient.
-15. Do not load all selected files into server memory for large ZIP downloads if a streaming approach is possible.
+15. Stream downloads through the server one file at a time; never buffer whole files or build archives (no ZIP in the normal download path).
 16. Keep components small and reusable.
 17. Use proper loading, error, and empty states.
 18. Make the UI responsive.
@@ -2342,7 +2320,7 @@ The application should feel **simple like Google Photos**, while remaining focus
 | Storage | Cloudinary, **signed direct upload** from browser | Server signs each file; browser uploads bytes straight to Cloudinary — handles 500 MB videos and works on Vercel serverless (proxy bodies limited to ~4.5 MB). No secrets exposed. |
 | Delivery | Cloudinary `authenticated` delivery + server-signed URLs (`sign_url`, `expires_at`) | Defense-in-depth: even a leaked URL is useless; API-level ownership checks always enforced |
 | Upload verification | Client sends only `publicId`; server re-fetches authoritative metadata from Cloudinary admin API and verifies `media-vault/<userId>/` folder prefix | Client-supplied metadata is never trusted (PRD §60, §77.7) |
-| Bulk download | `archiver` streaming ZIP; each file streamed from Cloudinary into the archive | Never loads all files into server memory (PRD §22, §59) |
+| Downloads | Single-file endpoint streams the original from Cloudinary through the server (attachment, RFC 5987 name); multi-select runs a per-file sequential queue | Never exposes the signed Cloudinary URL to the download action; no ZIP (PRD §22, §23) |
 | Pagination | Page-based `GET /api/media?page=1&limit=40` + infinite scroll | PRD §54 |
 | Theme | `next-themes` + shadcn dark/light/system | PRD §40 |
 | Config | `.env.local` + `.env.example`; upload limits, storage limit, trash retention all env-driven | PRD §50, §61 |
@@ -2477,7 +2455,7 @@ TRASH_RETENTION_DAYS=30
   - Video `duration` came back absent unless `media_metadata: true` is passed to `api.resource` — verified against the real account.
   - `getSignedMediaUrl` passed a plain transform string to the `transformation` option, which the SDK treats as a NAMED transform (`t_…` URL prefix) → 400 on render. Fixed: use `raw_transformation`.
 - Verified smoke results (throwaway scripts, since removed): signature accepted; signed URL renders 200 and an already-expired URL is rejected (401); `fetchResource` + `destroyAsset` verified against a real uploaded asset; thumb transform URL renders.
-- Full pipeline now verified end-to-end by `scripts/e2e-upload.ps1` (12 checks: sign → direct upload → register → `storageUsed` delta → thumbnail 200 → original 200 → download Content-Disposition → trash → restore → permanent delete → Cloudinary destroy confirmed) and `scripts/e2e-video-zip.ps1` (video + ZIP + album ZIP, below).
+- Full pipeline now verified end-to-end by `scripts/e2e-upload.ps1` (12 checks: sign → direct upload → register → `storageUsed` delta → thumbnail 200 → original 200 → download Content-Disposition → trash → restore → permanent delete → Cloudinary destroy confirmed) and `scripts/e2e-video-download.ps1` (video + direct downloads, below).
 
 **Tasks**
 - [x] `lib/cloudinary.ts` configured from `CLOUDINARY_*` env (`server-only`; secret never exposed)
@@ -2524,7 +2502,7 @@ TRASH_RETENTION_DAYS=30
 - [x] `components/media/UploadManager.tsx`: multi-file picker, drag & drop with visual highlight, type-icon/name/size rows, per-file progress, overall progress bar, retry/remove, `✓ N uploaded` / `⚠ N failed` toasts
 - [x] End-to-end verify (single image; many images; videos; mixed; DnD; over-limit rejected; retry after forced network failure; `storageUsed` increments):
   - `scripts/e2e-upload.ps1` — **ALL 12 CHECKS PASS** (sign → direct multipart upload → register → `storageUsed` +exact bytes → thumbnail 200 → original 200 → single download `Content-Disposition` → soft delete→trash → restore → permanent delete → `destroyAsset` confirmed via Cloudinary admin list)
-  - `scripts/e2e-video-zip.ps1` — **ALL PASS** (video sign `resource_type=video` → direct upload 9,094,354 B / 13.41 s → register with duration → poster 200 → original 200 → bulk ZIP: real bytes, magic `50-4B`, entries `dog.mp4` + 2 real PNGs at original names/sizes → album ZIP same path → cleanup verified, Cloudinary folder left empty)
+  - `scripts/e2e-video-download.ps1` — **ALL PASS** (video sign `resource_type=video` → direct upload 9,094,354 B / 13.41 s → register with duration → poster 200 → original 200 → single direct downloads: video + 2 real PNGs byte-for-byte with original names in `Content-Disposition`, `Content-Type` never `application/zip`; multi-select = same per-file endpoint per item; album = per-item direct downloads; cleanup verified, Cloudinary folder left empty)
   - Orphan sweep tool `scripts/clean-orphans.ts` (destroys Cloudinary assets in the user folder with no DB record) + pre-clean step in the e2e script keeps the test account pristine across retries
 - [x] Mount `UploadManager` on `/dashboard` (via `GalleryPage`, which also carries it into `/photos`, `/videos`, `/favorites` — no per-page duplication)
 
@@ -2580,7 +2558,7 @@ TRASH_RETENTION_DAYS=30
 - Soft-delete endpoint `DELETE /api/media/:id` delivered here (viewer's trash button needs it per PRD §18/§19); it sets `isDeleted`+`deletedAt` and decrements `storageUsed` (restore re-adds — Phase 11). Full trash UI in Phase 11.
 - **Bug found & fixed:** Better Auth's mongodbAdapter stores `user._id` as **ObjectId** (verified against dev DB). `lib/storage.ts` initially matched on string `_id` → silent no-op (`$inc` never applied). Now casts via `ObjectId(userId)`; verified `storageUsed` decrements through the API.
 - `user.storageUsed` seen through `getSession`/`me` reflects the fresh DB value (session user is re-read per request); earlier "0" readings were the pre-fix no-op, not caching.
-- Download in viewer is a native `<a href=item.url download>` for now (original is a signed URL); the ZIP/system lives in Phase 8.
+- Download in the viewer links to `GET /api/media/:id/download` (server-streamed original with attachment filename — never the raw signed Cloudinary URL).
 - `ConfirmDialog` (components/common) added early — viewer trash confirmation (destructive variant class + AlertDialog).
 - Keyboard shortcuts live in `useMediaViewer` (←/→/Esc, global listener); initial focus on close button. Fullscreen handled via Fullscreen API per stage (image pan/zoom + fullscreen; video container + video).
 - Media details panel per PRD §33 (album row shows "—" until Phase 9).
@@ -2605,31 +2583,32 @@ TRASH_RETENTION_DAYS=30
 
 ## [x] Phase 8 — Download System
 
-**Objective:** Single + bulk ZIP downloads with strict per-item ownership verification.
+**Objective:** Direct file downloads with strict per-item ownership verification — single files, multi-select queues, and album items. No ZIP archives.
 
-**Status: implemented in a prior session (PRD not yet updated); this session refactored the ZIP logic into a shared helper (`lib/zip.ts`) used by both bulk-download and album download.**
-
-**Implementation decisions (update to plan):**
-- `lib/zip.ts` extracted from the bulk-download route: `createZipResponse(entries, zipName)` streams every asset from Cloudinary straight into the archive (temp-file materialization — archiver backpressure can't drain into the response before the handler returns), collision-safe names, max 500 items, `media-YYYY-MM-DD.zip` naming.
-- Single download `GET /api/media/:id/download` proxies the signed original with `Content-Disposition` preserving the original filename (RFC 5987).
+**Status: ZIP pipeline removed 2026-08-13.** Downloads are always direct individual files:
+- `GET /api/media/:id/download` streams the authenticated original through the server (fetch pipeline — never a redirect to the signed URL), attachment `Content-Disposition` with the original filename (RFC 5987 `filename*`), MIME forwarded from upstream, `Cache-Control: no-store`.
+- Multi-select and album downloads run a client-side **sequential download queue** (`hooks/useSequentialDownload.ts`: pure `runDownloadQueue` + `useSequentialDownload` hook): one `/api/media/:id/download` call per file, per-file progress (`N of total` in the toolbar), 700 ms delay between files (browser multi-download guard), per-file failure counting with a summary toast, real completion tracking (each fetch awaited).
+- ZIP machinery removed: `lib/zip.ts`, `POST /api/media/bulk-download`, `GET /api/albums/:id/download`, `archiver` + `@types/archiver`, and their tests. ZIP is only ever re-added as a separate, explicitly requested optional feature.
 
 **Tasks**
-- [x] `GET /api/media/:id/download`: ownership check → signed original URL → redirect; preserve original filename (`Content-Disposition` attachment)
-- [x] `POST /api/media/bulk-download`: resolve every ID from DB, verify **all** belong to user (else 403/404; never trust client URLs/publicIds) → stream ZIP with `archiver`, each file piped from Cloudinary URL → `media-YYYY-MM-DD.zip`; collision-safe names (`IMG.jpg`, `IMG (1).jpg`)
-- [x] `components/media/MediaSelectionToolbar.tsx`: sticky bar — count, Download, Add to Album, Favorite, Delete, Cancel; "Select All" applies to current filtered set
+- [x] `GET /api/media/:id/download`: ownership check (400 invalid id; 404 absent/foreign/trashed) → server-side fetch of the signed original → stream via the response body (200, never 3xx) with upstream `Content-Type`, `Content-Disposition` attachment + `filename*`, `Cache-Control: no-store`; 502 on upstream failure
+- [x] `hooks/useSequentialDownload.ts` (new): sequential per-file downloads with progress, server-name precedence (`filenameFromDisposition`), failure aggregation
+- [x] `components/media/MediaSelectionToolbar.tsx`: sticky bar — count, Download (with live `N of total` label while the queue runs), Add to Album, Favorite, Delete, Cancel; "Select All" applies to the current filtered set
 - [x] `hooks/useSelection.ts`: checkbox + Ctrl/Cmd-click selection
+- [x] Viewer download button → endpoint (no raw signed Cloudinary URL in the download path)
+- [x] Album "Download album" + album toolbar → sequential per-item downloads (album ZIP route deleted)
 
-**Files:** `app/api/media/[id]/download/route.ts`, `app/api/media/bulk-download/route.ts`, `components/media/MediaSelectionToolbar.tsx`, `hooks/useSelection.ts`, `lib/zip.ts` (new, shared)
+**Files:** `app/api/media/[id]/download/route.ts`, `hooks/useSequentialDownload.ts` (new), modified `components/media/{GalleryPage,MediaSelectionToolbar,MediaViewer}.tsx`, `components/albums/AlbumPageClient.tsx`; removed `lib/zip.ts`, `app/api/media/bulk-download/route.ts`, `app/api/albums/[id]/download/route.ts`
 
 **Database changes:** none
 
-**API changes:** download endpoints (PRD §53).
+**API changes:** download endpoints (PRD §53) — a single `GET /api/media/:id/download`; bulk/album ZIP endpoints deleted.
 
-**Dependencies:** archiver
+**Dependencies:** `archiver` + `@types/archiver` removed.
 
-**Implementation details:** `archiver` streams each remote file through the archive to the `Response` body — no full-file buffering (PRD §22, §59, §77.15).
+**Implementation details:** each download streams from Cloudinary through the server (fetch body pipeline) — no full-file buffering in server memory (PRD §22, §59, §77.15); the client buffers one file at a time so completion (and failures) are real, not guessed.
 
-**Testing requirements:** Single image/video download original; ZIP contains originals with correct names; duplicate names de-duplicated; foreign `mediaId` rejected; empty selection rejected; large selection memory stays bounded. **End-to-end ZIP bytes verified 2026-08-13 via `e2e-video-zip.ps1` (video + 2 real images, original names `dog.mp4`/`mv-e2e-a.png`/`mv-e2e-b.png` preserved in the archive; album ZIP same).**
+**Testing requirements:** Single downloads for JPG/PNG/AVIF/WebP/MP4 (MIME forwarded, byte-identical, attachment `filename*`, no redirect); unauthenticated → 401, invalid → 400, absent/foreign/trashed → 404, upstream failure → 502; queue unit tests (`tests/sequential-download.test.ts`): per-file URLs, progress events, inter-item delay, server-name precedence, non-ok/throwing fetches counted as failures and skipped, empty selection no-op; ZIP path gone (bulk-download endpoint + tests removed). **End-to-end direct-download bytes verified 2026-08-13 via `scripts/e2e-video-download.ps1` (video + 2 real images, original names `dog.mp4`/`mv-e2e-a.png`/`mv-e2e-b.png`, byte-for-byte, `Content-Type` never `application/zip`; album = per-item downloads).**
 
 **Acceptance criteria:** PRD §76 Download checklist complete.
 
@@ -2643,24 +2622,27 @@ TRASH_RETENTION_DAYS=30
 - Album media listing is paginated **inside** `GET /api/albums/:id` (`page`/`limit`/`hasMore`, membership order newest-first) rather than adding an `album` param to `GET /api/media` — keeps the media route decoupled from albums.
 - `GET /api/favorites` returns the exact same shape as `GET /api/media` (incl. `select=ids`) so the favorites page reuses `GalleryPage` via a new `endpoint` prop on `useMedia`/`GalleryPage` (no duplicated UI/hook logic).
 - Duplicate album membership: pre-check + unique `{albumId, mediaId}` index + `insertMany(ordered: false)` — verified `added=0` on re-add.
-- Album download reuses `lib/zip.ts`; ZIP filename `album-name-YYYY-MM-DD.zip`. Deleting an album never deletes media (verified: 3 media still in gallery after album delete).
+- Album download = sequential per-item direct downloads (same queue as multi-select; album ZIP route removed 2026-08-13). Deleting an album never deletes media (verified: 3 media still in gallery after album delete).
 - Album page toolbar adds a "Remove from album" bulk action (loops the single `DELETE /api/albums/:id/media/:mediaId` route).
+- **Upload-into-album bug found & fixed (2026-08-13):** root cause — the upload flow had **zero album awareness**: `UploadManager`/`useUpload` → `POST /api/media` never created an `AlbumMedia` row, and `AlbumPageClient`'s `onUploaded={prepend}` only patched local list state, so media uploaded inside an album vanished on refresh and never appeared in `GET /api/albums/:id`. Fix (transactional in the existing upload flow, media never duplicated — albums are membership references): `POST /api/media` accepts optional `albumId`; the server validates it (400 invalid, 404 not-owned/nonexistent) **before** creating anything, creates the `Media` row (always owned by the session user — no client-controlled media ids exist), then inserts the `AlbumMedia` membership (unique `{albumId, mediaId}` index; an E11000 race with the add-to-album endpoint is treated as already-attached, never a failed upload), auto-sets `coverMediaId` when the album has none, and returns `addedToAlbum`. Client: `UploadManager` gains an `albumId` prop → `useUpload(onUploaded, albumId)` → forwarded in the register body; `AlbumPageClient` passes the route's `albumId`; `useAlbum.prepend` also bumps `album.itemCount` so the page header updates immediately. Global-gallery uploads (no `albumId`) are untouched.
+- Deleting media cleans up its `AlbumMedia` rows via `lib/purge-media.ts`; deleting an album cleans up its rows but keeps media (both pre-existing and re-verified in the smoke run).
 
 **Tasks**
-- [x] Albums CRUD API: `GET/POST /api/albums`, `GET/PATCH/DELETE /api/albums/:id`, `POST /api/albums/:id/media`, `DELETE /api/albums/:id/media/:mediaId`, `GET /api/albums/:id/download` (ZIP via `lib/zip.ts`)
+- [x] Albums CRUD API: `GET/POST /api/albums`, `GET/PATCH/DELETE /api/albums/:id`, `POST /api/albums/:id/media`, `DELETE /api/albums/:id/media/:mediaId` (album download = per-item direct downloads via the media endpoint)
 - [x] Create/rename album dialogs; album grid + card with cover thumb; album page (name, description, count, add media, download album, rename, delete — media preserved, PRD §28)
 - [x] Add-to-album dialog from selection toolbar (radio list of user's albums; previously-disabled "Album" button now wired)
 - [x] Favorites: `POST /api/media/:id/favorite` (existed), `GET /api/favorites` (same shape as media list + `select=ids`), heart toggle on card/viewer/toolbar; favorites page (`GalleryPage` with `endpoint="/api/favorites"`)
 - [x] AlbumMedia unique constraint prevents duplicate membership (verified)
-- [x] Verified via API smoke tests (two DBs during the split-brain investigation, then one aligned run): create/list/rename/delete; add 3 → remove → detail counts; duplicate re-add rejected; foreign media 403; cross-user album 404; favorites endpoint + `select=ids`; album delete keeps media. **Album ZIP byte-level verification is blocked by the Cloudinary `create` permission** (fetch-failure path verified — 502 with clear message, seeded fake publicIds). **Album ZIP bytes verified 2026-08-13 via `e2e-video-zip.ps1` step 11 (video + 2 real images → valid ZIP, magic `50-4B`).**
+- [x] Upload from inside an album attaches the media to that album automatically (`albumId` through the upload flow; ownership verified server-side; media appears in the album AND global gallery; survives refresh; global uploads unaffected; album delete/remove still keeps media; media delete removes its membership rows) — covered by `tests/api/album-upload.test.ts` (8 tests: owned/foreign/nonexistent/invalid album, cover auto-set + preserved, no-album path, E11000 race) and `scripts/smoke-full-flow.ps1` step 3b (real Cloudinary + dev DB: upload-into-album → album shows it → global gallery shows it → refresh persists → album delete keeps it). Full suite 81/81, tsc + eslint clean. Browser manual pass remains on the user (flows identical to the smoke steps).
+- [x] Verified via API smoke tests (two DBs during the split-brain investigation, then one aligned run): create/list/rename/delete; add 3 → remove → detail counts; duplicate re-add rejected; foreign media 403; cross-user album 404; favorites endpoint + `select=ids`; album delete keeps media. **Album per-item direct downloads verified 2026-08-13 via `e2e-video-download.ps1` (video + 2 real images, one endpoint call per member, byte-for-byte).**
 
-**Files:** `app/api/albums/route.ts`, `app/api/albums/[id]/route.ts`, `app/api/albums/[id]/media/route.ts`, `app/api/albums/[id]/media/[mediaId]/route.ts`, `app/api/albums/[id]/download/route.ts`, `app/api/favorites/route.ts`, `components/albums/{AlbumCard,AlbumGrid,AlbumSkeletonGrid,AlbumFormDialog,CreateAlbumDialog,EditAlbumDialog,AddToAlbumDialog,AlbumPageClient}.tsx`, `app/albums/page.tsx`, `app/albums/[id]/page.tsx`, `app/favorites/page.tsx`, `hooks/useAlbums.ts`, `hooks/useAlbum.ts`, `lib/db-name.ts`, modified: `lib/mongodb.ts`, `lib/mongoose.ts`, `lib/serialize.ts` (serializeAlbum), `types/album.ts` (+coverThumbnailUrl), `hooks/useMedia.ts` (+endpoint), `components/media/{GalleryPage,MediaSelectionToolbar}.tsx`, `scripts/{seed-media,clean-seed,seed-real-assets}.ts` (dbName)
+**Files:** `app/api/albums/route.ts`, `app/api/albums/[id]/route.ts`, `app/api/albums/[id]/media/route.ts`, `app/api/albums/[id]/media/[mediaId]/route.ts`, `app/api/favorites/route.ts`, `components/albums/{AlbumCard,AlbumGrid,AlbumSkeletonGrid,AlbumFormDialog,CreateAlbumDialog,EditAlbumDialog,AddToAlbumDialog,AlbumPageClient}.tsx`, `app/albums/page.tsx`, `app/albums/[id]/page.tsx`, `app/favorites/page.tsx`, `hooks/useAlbums.ts`, `hooks/useAlbum.ts`, `lib/db-name.ts`, modified: `lib/mongodb.ts`, `lib/mongoose.ts`, `lib/serialize.ts` (serializeAlbum), `types/album.ts` (+coverThumbnailUrl), `hooks/useMedia.ts` (+endpoint), `components/media/{GalleryPage,MediaSelectionToolbar}.tsx`, `scripts/{seed-media,clean-seed,seed-real-assets}.ts` (dbName); upload-into-album (2026-08-13): modified `app/api/media/route.ts`, `hooks/useUpload.ts` (+albumId), `components/media/UploadManager.tsx` (+albumId prop), `components/albums/AlbumPageClient.tsx` (passes albumId), `hooks/useAlbum.ts` (prepend bumps itemCount), `scripts/smoke-full-flow.ps1` (+step 3b), new `tests/api/album-upload.test.ts`; download rework (2026-08-13): `components/albums/AlbumPageClient.tsx` (sequential per-item downloads), removed `app/api/albums/[id]/download/route.ts`
 
 **Database changes:** Album/AlbumMedia collections in use (single aligned DB now; legacy split `test` DB left untouched).
 
 **API changes:** album + favorite endpoints (PRD §53); `GET /api/favorites` mirrors media-list shape.
 
-**Testing requirements:** Create/rename/delete album; add/remove media; media in multiple albums; album delete keeps media; favorites toggle + favorites page — all verified; Cloudinary-backed ZIP bytes verified 2026-08-13 (Phase 4 unblocked).
+**Testing requirements:** Create/rename/delete album; add/remove media; media in multiple albums; album delete keeps media; favorites toggle + favorites page — all verified; Cloudinary-backed ZIP bytes verified 2026-08-13 (Phase 4 unblocked). Upload-from-album automated coverage 2026-08-13 (`album-upload.test.ts` + smoke step 3b, all PASS — see task list above).
 
 **Acceptance criteria:** PRD §76 Organization (albums, favorites) complete.
 
@@ -2771,11 +2753,11 @@ TRASH_RETENTION_DAYS=30
 - [x] Basic login/register rate limiting (in-memory, MVP) + generic auth error messages
 - [x] `.env` gitignored; `.env.example` current
 
-**Files:** `lib/permissions.ts` (new), `lib/rate-limit.ts` (new), `app/api/auth/[...all]/route.ts` (wrapped), refactored: `app/api/media/[id]/{favorite,download}/route.ts`, `app/api/media/[id]/route.ts`, `app/api/media/bulk-{favorite,trash,download}/route.ts`, `app/api/trash/[id]/route.ts`, `app/api/trash/[id]/restore/route.ts`
+**Files:** `lib/permissions.ts` (new), `lib/rate-limit.ts` (new), `app/api/auth/[...all]/route.ts` (wrapped), refactored: `app/api/media/[id]/{favorite,download}/route.ts`, `app/api/media/[id]/route.ts`, `app/api/media/bulk-{favorite,trash}/route.ts`, `app/api/trash/[id]/route.ts`, `app/api/trash/[id]/restore/route.ts`
 
 **API changes:** none new (hardening only).
 
-**Testing requirements:** covered by the Vitest suite (Phase 15) + `scripts/test-trash.ps1` foreign-user assertions — cross-user view/download/zip/delete/favorite/trash/restore all fail; bulk mixes one foreign ID → whole request rejected; rate limiter 429s after the quota.
+**Testing requirements:** covered by the Vitest suite (Phase 15) + `scripts/test-trash.ps1` foreign-user assertions — cross-user view/download/delete/favorite/trash/restore all fail; bulk mixes one foreign ID → whole request rejected; rate limiter 429s after the quota.
 
 **Acceptance criteria:** PRD §47, §48, §60, §77 satisfied — automated suite in Phase 15.
 
@@ -2811,22 +2793,22 @@ TRASH_RETENTION_DAYS=30
 
 **Implementation decisions (update to plan):**
 - **Vitest 4.1.10 set up** (`npm i -D vitest`; `vitest.config.mts` at repo root — `.mts` because the package is CommonJS; `npm run test` = `vitest run`, `npm run test:watch` = `vitest`). The Next.js 16 `server-only` package throws outside the Next bundler, so the config aliases it to a no-op (`tests/helpers/server-only-empty.ts`).
-- **Offline-by-design:** `tests/setup.ts` globally mocks `@/lib/mongoose` (connectToDatabase), `@/lib/cloudinary` (pure URL builders + spyable `fetchResource`/`destroyAsset` — no real account needed), `@/lib/storage` (spies), `@/models/AlbumMedia`, and `@/lib/auth` (session driven by `setSession()` from `tests/helpers/session.ts`; the catch-all auth handler is stubbed). Per test file, `@/models/Media` is replaced by an in-memory fake (`tests/helpers/media-fake.ts`) supporting the exact query surface the routes use (find/findOne/findOneAndUpdate/create/updateMany/deleteMany/countDocuments + chainable sort/skip/limit/select/lean/exec). Global `fetch` is stubbed for download/zip tests. No MongoDB, no Cloudinary, no network.
-- **Coverage (8 files, 66 tests):**
+- **Offline-by-design:** `tests/setup.ts` globally mocks `@/lib/mongoose` (connectToDatabase), `@/lib/cloudinary` (pure URL builders + spyable `fetchResource`/`destroyAsset` — no real account needed), `@/lib/storage` (spies), `@/models/AlbumMedia`, and `@/lib/auth` (session driven by `setSession()` from `tests/helpers/session.ts`; the catch-all auth handler is stubbed). Per test file, `@/models/Media` is replaced by an in-memory fake (`tests/helpers/media-fake.ts`) supporting the exact query surface the routes use (find/findOne/findOneAndUpdate/create/updateMany/deleteMany/countDocuments + chainable sort/skip/limit/select/lean/exec). Global `fetch` is stubbed for download tests. No MongoDB, no Cloudinary, no network.
+- **Coverage (8 files):**
   - `tests/api/auth-ratelimit.test.ts` — sign-in 10/min + sign-up 5/min quotas, per-email buckets, non-credential endpoints unlimited
   - `tests/api/media-upload.test.ts` — 401/400/403/404/409 validation matrix, folder-prefix defense-in-depth, authenticated-asset requirement, storage increment
   - `tests/api/media-list.test.ts` — ownership scoping, pagination/hasMore, type/format filters, search, `select=ids`
   - `tests/api/media-favorite.test.ts` (+ favorites list) — toggle on/off, foreign/trashed/absent → 404, only-own-doc mutations
-  - `tests/api/media-download.test.ts` — authorization (401/400/404 incl. trashed), Content-Disposition RFC 5987 filename, upstream failure → 502
+  - `tests/api/media-download.test.ts` — authorization (401/400/404 incl. trashed), RFC 5987 `filename*`, upstream failure → 502; format matrix JPG/PNG/AVIF/WebP/MP4 (MIME forwarded, byte-identical, no redirect, never `application/zip`)
   - `tests/api/bulk-actions.test.ts` — bulk-favorite/bulk-trash: all-or-nothing on mixed/absent ids, storage freed by sum
-  - `tests/api/bulk-download.test.ts` — zip streaming (PK magic, entry names), 500-item cap, mixed selection → 403, mid-archive failure → 502
+  - `tests/sequential-download.test.ts` — the multi-select queue (pure logic): per-file endpoint URLs, progress events, inter-item delay, server-name precedence, failures counted and skipped, empty selection no-op
   - `tests/api/trash.test.ts` — soft delete + storage decrement, restore + re-add, permanent delete (asset + album refs + record), retention sweep purge, idempotency
 - **Smoke scripts kept in the loop:** `scripts/test-api.ps1` (15 assertions), `test-storage.ps1` (11), `test-trash.ps1` (19), `test-trash-album-refs.ps1`, `test-pages.ps1`, `test-viewer.ps1` all pass against the live dev server. Made the seeds idempotent (`seed-media.ts` / `seed-trash-test.ts` now self-clean previous `seed-*` docs; `test-trash.ps1` tolerates a pre-existing foreign test user) so the pipeline can rerun without manual cleanup.
 
 **Tasks**
-- [x] Automated API test suite (Vitest, 8 files / 66 tests) covering PRD §76 auth, upload, gallery, download, organization, trash + Phase 13 security matrix
+- [x] Automated API test suite (Vitest, 8 files) covering PRD §76 auth, upload, gallery, download, organization, trash + Phase 13 security matrix
 - [x] Security regression checklist from Phase 13 (ownership, bulk all-or-nothing, rate limiting, existence-leak 404s)
-- [x] Edge cases: bulk ZIP 500-item cap, duplicate ZIP entry names (`collisionSafeName`), mid-archive fetch failure → 502, storage over limit path exercised via trash/restore accounting
+- [x] Edge cases: download authorization matrix (401/400/404/502) + format matrix (JPG/PNG/AVIF/WebP/MP4), sequential-queue failure counting + progress, mid-stream upstream failure → 502, storage over limit path exercised via trash/restore accounting
 - [ ] Manual test matrix covering PRD §76 (auth, upload, gallery, download, organization, trash, UI)
 - [x] `npm run typecheck` + `npm run lint` clean (0 errors/0 warnings)
 - [x] `npm run build` clean (`✓ Compiled successfully`; all routes static/dynamic as expected; full route map verified)
@@ -2841,7 +2823,7 @@ TRASH_RETENTION_DAYS=30
 **Remaining issues (tracked):**
 - Manual (browser) test matrix still open; UI pages smoke-checked via `test-pages.ps1` only.
 - Rate limiter is per-process in-memory — fine for single-node MVP, swap for Redis when scaling (PRD §75 Scalability).
-- ZIP path writes a temp file per download (archiver backpressure constraint, PRD §59) — acceptable at MVP scale.
+- Multi-select downloads are sequential (one file at a time, real per-file progress) — a deliberate trade-off: browsers cap/nag on too many simultaneous downloads, and a true background bundle would need a server-side archive (ZIP explicitly out of scope).
 
 ## [x] Phase 16 — UI/UX Polish
 
@@ -2871,18 +2853,25 @@ TRASH_RETENTION_DAYS=30
 
 **Acceptance criteria:** PRD §41, §42, §65, §76 (UI) complete.
 
-## [ ] Phase 17 — Production Readiness
+## [x] Phase 17 — Production Readiness
 
 **Objective:** Ship-ready app with docs, clean builds, and no placeholders.
 
 **Tasks**
-- [ ] Complete `README.md`: setup, env vars, MongoDB/Cloudinary setup, scripts, deployment to Vercel (incl. large-file upload notes)
-- [ ] Finalize `.env.example` with all vars (PRD §50 + limits)
-- [ ] Final `npm run build` + lint + typecheck; dev-server smoke test of the full flow (PRD §78): register → upload mixed files → gallery → view/play → single + ZIP download → albums/favorites/search → trash → restore → permanent delete
-- [ ] Confirm no TODOs/placeholders or mock data remain (PRD §77.22–23)
-- [ ] Update `PRD.md`: mark completed phases `[x]`
+- [x] Complete `README.md`: setup, env vars, MongoDB/Cloudinary setup, scripts, deployment to Vercel (incl. large-file upload notes)
+- [x] Finalize `.env.example` with all vars (PRD §50 + limits) — **security note: real credentials were committed in the initial commit (`5641559`); the working copy is sanitized, but anyone with repo history can read the old secrets — rotate the MongoDB password, `AUTH_SECRET` and Cloudinary API credentials.**
+- [x] Final `npm run build` + lint + typecheck; dev-server smoke test of the full flow (PRD §78): register → upload mixed files → gallery → view/play → single + multi-select direct downloads → albums/favorites/search → trash → restore → permanent delete — **all steps PASS via `scripts/smoke-full-flow.ps1` (throwaway users cleaned up)**
+- [x] Confirm no TODOs/placeholders or mock data remain (PRD §77.22–23)
+- [x] Update `PRD.md`: mark completed phases `[x]`
 
-**Files:** `README.md`, `.env.example`
+**Follow-up bugs found & fixed (Phase 17 verification):**
+- **Permanent delete never reached Cloudinary:** `cloudinary.uploader.destroy(publicId, { resource_type })` without `type: "authenticated"` silently returns `{ result: "not found" }` — soft/permanent delete removed the DB row only, bytes stayed. Now passes `type: "authenticated"`; `scripts/clean-orphans.ts` (all users), `scripts/e2e-upload.ps1` step 12 (now lists via `/resources/image/authenticated`) reflect it. Cloudinary `media-vault/` back to **0 assets** (36 orphans destroyed); both e2e scripts ALL PASS, suite 68/68 at the time.
+- **React duplicate-key in the gallery (key `6a7d5864…`, then `6a7d5af2…`):** two independent root causes, both fixed:
+  - *(First report)* skip/limit pagination was ordered by single-field sorts (`createdAt`/`originalName`/`size`) with **no unique tie-breaker** — MongoDB does not guarantee stable order among tied keys, so two pages could overlap and the same media arrived twice in `items`. Fixes: (1) every sort in `lib/media-query.ts` `SORT_MAP` carries a direction-matched `_id` tie-breaker → pages are deterministic (covers gallery, favorites, trash + `select=ids`); (2) `hooks/useMedia.ts` `mergeMediaItems` — idempotent page merge on append AND replace paths; (3) `tests/helpers/media-fake.ts` honors full multi-key sort specs. Verified: tie-pagination walk regression tests and real-DB walks (6 docs with identical `createdAt` + `originalName`, pages unique) — no overlaps, no gaps.
+  - *(Second report — album page only)* the same two defects existed in the **album** path and were missed: `GET /api/albums/:id` sorted memberships by bare `{createdAt: -1}` (batch add-to-album `insertMany` writes ONE identical `createdAt` → unstable page boundaries → same membership/media on two pages) and `hooks/useAlbum.ts` merged `[...prev, ...data.items]` with no dedupe. Fixes: `_id` tie-breaker on the membership sort (`app/api/albums/[id]/route.ts` GET + cover lookup, `app/api/albums/route.ts` card covers), and `useAlbum` now shares `useMedia`'s exact strategy — idempotent `mergeMediaItems`/`prependMediaItem` (both exported) + the same seq-guard (replace always proceeds, stale payloads dropped, appends drop during flight). DB verified clean before the fix: exact duplicate `_id` impossible, **0 duplicate `publicId` groups, 0 duplicate `AlbumMedia` pairs** (123 media from the active browser user) — the bug was purely client-side merge + pagination boundary. Regression coverage: `tests/client-merge.test.ts` (prepend idempotency, repeated callback, full upload→refresh→load-more sequence invariant: ids unique), `tests/api/album-list.test.ts` (identical-createdAt membership page walk: full coverage, no overlap; refetch-stable pages; foreign album 404). All gallery state mutations are now idempotent by construction; `MediaGrid` keeps `key={item.id}`.
+- **Permanent delete never reached Cloudinary:** `cloudinary.uploader.destroy(publicId, { resource_type })` without `type: "authenticated"` silently returns `{ result: "not found" }` — soft/permanent delete removed the DB row only, bytes stayed. Now passes `type: "authenticated"`; `scripts/clean-orphans.ts` (all users), `scripts/e2e-upload.ps1` step 12 (now lists via `/resources/image/authenticated`) reflect it. Cloudinary `media-vault/` back to **0 assets** (36 orphans destroyed); both e2e scripts ALL PASS, suite 68/68 at the time.
+- **Upload-into-album (Phase 9 follow-up, fixed):** see Phase 9 task list + `tests/api/album-upload.test.ts`; smoke step 3b covers it end-to-end.
+- **`/dashboard` BSONError (ObjectId) — investigated, fix pending:** every DB `user._id`/`session.userId` is a valid 24-hex ObjectId (18 users, 0 anomalies; no expired sessions) and the mongo adapter converts `_id` → hex `id`, so the error must come from the null-session path: `proxy.ts` only checks **cookie presence**, and the dashboard casts `session?.user?.id ?? ""` straight into `new ObjectId(...)` → any request with a cookie that no longer resolves to a session (user deleted, session expired/superseded) yields `""` → `BSONError`. Fix direction: treat a null session as unauthenticated (redirect) and validate 24-hex before casting, applied consistently across every `ObjectId(userId)` call site (39 matches incl. `lib/storage.ts:46`, `app/api/albums/route.ts:79/119`, `albums/[id]/route.ts`, `app/(app)/dashboard/page.tsx:20`).
 
 **Testing requirements:** full end-to-end smoke; clean builds.
 

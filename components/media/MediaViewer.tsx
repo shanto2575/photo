@@ -152,7 +152,7 @@ export function MediaViewer({
             asChild
             aria-label="Download original"
           >
-            <a href={item.url} download={item.originalName} target="_blank" rel="noopener noreferrer">
+            <a href={`/api/media/${item.id}/download`} aria-label="Download original">
               <Download className="h-4 w-4" />
             </a>
           </Button>

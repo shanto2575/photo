@@ -76,4 +76,38 @@ describe("GET /api/media (list)", () => {
     expect(body.total).toBe(3);
     expect(body.ids).toHaveLength(3);
   });
+
+  it("paginates deterministically across tied sort keys (no overlap, no gaps)", async () => {
+    const sameTime = new Date("2026-01-15T12:00:00.000Z");
+    for (let i = 0; i < 5; i += 1) {
+      media.store!.seed({
+        publicId: `media-vault/a/tie${i}.jpg`,
+        userId: TEST_USER_A.id,
+        type: "image",
+        format: "jpg",
+        originalName: "duplicate-name.jpg",
+        createdAt: sameTime,
+      });
+    }
+    // name-asc: identical originalName — sorted deterministically by _id.
+    const ids: string[] = [];
+    for (let page = 1; page <= 10; page += 1) {
+      const res = await GET(new Request(`${URL}?sort=name-asc&limit=2&page=${page}`));
+      const body = await res.json();
+      ids.push(...(body.items as { id: string }[]).map((i) => i.id));
+      if (!body.hasMore) break;
+    }
+    expect(ids).toHaveLength(8); // a1..a3 + 5 ties: full walk, nothing dropped
+    expect(new Set(ids).size).toBe(ids.length); // and nothing duplicated
+    // newest: identical createdAt (same-ms batch uploads) — same guarantee.
+    ids.length = 0;
+    for (let page = 1; page <= 10; page += 1) {
+      const res = await GET(new Request(`${URL}?page=${page}&limit=1`));
+      const body = await res.json();
+      ids.push(...(body.items as { id: string }[]).map((i) => i.id));
+      if (!body.hasMore) break;
+    }
+    expect(ids).toHaveLength(8);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
 });

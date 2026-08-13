@@ -100,3 +100,55 @@ describe("GET /api/media/[id]/download (single file)", () => {
     expect(res.status).toBe(502);
   });
 });
+
+// Original formats must come through untouched, byte-for-byte, as attachments —
+// never re-encoded and never wrapped in a ZIP (PRD §22).
+const FORMATS: { format: string; mime: string; resourceType: "image" | "video" }[] = [
+  { format: "jpg", mime: "image/jpeg", resourceType: "image" },
+  { format: "png", mime: "image/png", resourceType: "image" },
+  { format: "avif", mime: "image/avif", resourceType: "image" },
+  { format: "webp", mime: "image/webp", resourceType: "image" },
+  { format: "mp4", mime: "video/mp4", resourceType: "video" },
+];
+
+describe.each(FORMATS)("GET /api/media/[id]/download — $format original", ({ format, mime, resourceType }) => {
+  beforeEach(() => {
+    media.store!.reset();
+    vi.unstubAllGlobals();
+    vi.mocked(getSignedMediaUrl).mockClear();
+    setSession(TEST_USER_A);
+    mine = media.store!.seed({
+      publicId: `media-vault/a/photo.${format}`,
+      userId: TEST_USER_A.id,
+      type: resourceType,
+      originalName: `résumé.${format}`,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("RAWBYTES", {
+            status: 200,
+            headers: { "Content-Type": mime, "Content-Length": "8" },
+          }),
+      ),
+    );
+  });
+
+  it("serves the original bytes with the right MIME, as an attachment (no redirect)", async () => {
+    const res = await get(mine._id);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("content-type")).toBe(mime);
+    expect(await res.text()).toBe("RAWBYTES");
+    const disposition = res.headers.get("content-disposition") ?? "";
+    expect(disposition).toContain("attachment");
+    expect(disposition).toContain(`filename*=UTF-8''r%C3%A9sum%C3%A9.${format}`);
+    expect(disposition).not.toContain("application/zip");
+    expect(vi.mocked(getSignedMediaUrl)).toHaveBeenCalledWith(
+      `media-vault/a/photo.${format}`,
+      { resourceType },
+    );
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+});

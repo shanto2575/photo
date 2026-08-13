@@ -4,6 +4,8 @@ import { requireSession } from "@/lib/api";
 import { connectToDatabase } from "@/lib/mongoose";
 import { fetchResource, mediaFolder } from "@/lib/cloudinary";
 import { Media, type MediaDoc } from "@/models/Media";
+import { Album } from "@/models/Album";
+import { AlbumMedia } from "@/models/AlbumMedia";
 import { updateStorageUsed } from "@/lib/storage";
 import { serializeMedia } from "@/lib/serialize";
 import { parseMediaQuery } from "@/lib/media-query";
@@ -19,16 +21,20 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const { publicId, type, originalName } = (body ?? {}) as {
+  const { publicId, type, originalName, albumId } = (body ?? {}) as {
     publicId?: unknown;
     type?: unknown;
     originalName?: unknown;
+    albumId?: unknown;
   };
   if (typeof publicId !== "string" || !publicId) {
     return NextResponse.json({ error: "publicId is required" }, { status: 400 });
   }
   if (type !== "image" && type !== "video") {
     return NextResponse.json({ error: "type must be image or video" }, { status: 400 });
+  }
+  if (albumId !== undefined && (typeof albumId !== "string" || !albumId)) {
+    return NextResponse.json({ error: "Invalid album id" }, { status: 400 });
   }
   // Optional original filename (PRD §23: preserve on download/zip).
   const safeName =
@@ -52,6 +58,22 @@ export async function POST(request: Request) {
   }
 
   await connectToDatabase();
+
+  // Uploading from inside an album: attach the new media to it, but NEVER to
+  // an album the caller does not own (404 keeps existence private).
+  let album: Awaited<ReturnType<typeof Album.findOne>> | null = null;
+  if (albumId) {
+    if (!mongoose.Types.ObjectId.isValid(albumId)) {
+      return NextResponse.json({ error: "Invalid album id" }, { status: 400 });
+    }
+    album = await Album.findOne({
+      _id: new mongoose.Types.ObjectId(albumId),
+      userId: new mongoose.Types.ObjectId(userId),
+    });
+    if (!album) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+  }
 
   const existing = await Media.findOne({ publicId });
   if (existing) {
@@ -81,7 +103,30 @@ export async function POST(request: Request) {
 
   await updateStorageUsed(userId, info.bytes);
 
-  return NextResponse.json({ media: serializeMedia(doc) }, { status: 201 });
+  let addedToAlbum = false;
+  if (album) {
+    // Unique {albumId, mediaId} index makes duplicates impossible; the media
+    // is brand-new, so a conflict can only be a race with the add-to-album
+    // endpoint — treat it as already attached instead of failing the upload.
+    try {
+      await AlbumMedia.create({ albumId: album._id, mediaId: doc._id });
+      addedToAlbum = true;
+    } catch (err) {
+      if (!(err instanceof mongoose.mongo.MongoServerError && err.code === 11000)) {
+        throw err;
+      }
+      addedToAlbum = true; // already a member — nothing to do
+    }
+    if (!album.coverMediaId) {
+      album.coverMediaId = doc._id;
+      await album.save();
+    }
+  }
+
+  return NextResponse.json(
+    { media: serializeMedia(doc), addedToAlbum },
+    { status: 201 },
+  );
 }
 
 export async function GET(request: Request) {

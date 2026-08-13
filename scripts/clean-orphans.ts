@@ -6,9 +6,6 @@ import { v2 as cloudinary } from "cloudinary";
 import { Media } from "../models/Media";
 import { dbNameFromUri } from "../lib/db-name";
 
-const TEST_USER = process.env.SEED_USER_ID ?? "6a7ab0f6ccc1cf530275f08b";
-const FOLDER = `media-vault/${TEST_USER}`;
-
 const envPath = path.resolve(process.cwd(), ".env.local");
 if (fs.existsSync(envPath)) {
   for (const line of fs.readFileSync(envPath, "utf8").split("\n")) {
@@ -30,9 +27,7 @@ async function main() {
   await mongoose.connect(uri, { dbName: dbNameFromUri(uri) });
 
   const registered = new Set(
-    (await Media.find({ userId: new mongoose.Types.ObjectId(TEST_USER) })
-      .select("publicId")
-      .lean()) as unknown as string[],
+    (await Media.find({}).select("publicId").lean()) as unknown as string[],
   );
 
   let destroyed = 0;
@@ -41,7 +36,7 @@ async function main() {
   for (;;) {
     const page = (await cloudinary.api.resources({
       type: "authenticated",
-      prefix: `${FOLDER}/`,
+      prefix: "media-vault/",
       max_results: 500,
       next_cursor: next,
     })) as { resources: { public_id: string; resource_type: string }[]; next_cursor?: string };
@@ -51,14 +46,18 @@ async function main() {
         skipped += 1;
         continue;
       }
-      await cloudinary.uploader.destroy(normalized, { resource_type: r.resource_type });
+      await cloudinary.uploader.destroy(normalized, {
+        resource_type: r.resource_type,
+        type: "authenticated",
+      });
       destroyed += 1;
+      console.log(`destroyed ${normalized}`);
     }
     if (!page.next_cursor) break;
     next = page.next_cursor;
   }
 
-  console.log(`checked folder ${FOLDER}: destroyed ${destroyed} orphans, skipped ${skipped} registered`);
+  console.log(`done: destroyed ${destroyed} orphans, skipped ${skipped} registered`);
   await mongoose.disconnect();
 }
 

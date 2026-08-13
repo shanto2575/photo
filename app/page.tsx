@@ -28,7 +28,7 @@ const FEATURES = [
   {
     icon: Download,
     title: "Easy downloads",
-    description: "Grab a single file or a whole selection as a ZIP archive.",
+    description: "Download any file — or a whole selection — as the original, one at a time.",
   },
   {
     icon: FolderHeart,

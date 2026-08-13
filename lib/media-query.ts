@@ -2,13 +2,20 @@ import "server-only";
 import mongoose from "mongoose";
 import type { MediaSort } from "@/types/media";
 
+/**
+ * Every sort gets a deterministic `_id` tie-breaker (same direction as the
+ * primary key). skip/limit pagination is only page-stable when the total
+ * order is unique: tied `createdAt` (same-ms batch uploads), `originalName`
+ * (identical filenames) or `size` (duplicate files) made two pages overlap,
+ * so the same media could appear twice in the gallery (React duplicate key).
+ */
 export const SORT_MAP: Record<MediaSort, Record<string, 1 | -1>> = {
-  newest: { createdAt: -1 },
-  oldest: { createdAt: 1 },
-  "name-asc": { originalName: 1 },
-  "name-desc": { originalName: -1 },
-  "size-desc": { size: -1 },
-  "size-asc": { size: 1 },
+  newest: { createdAt: -1, _id: -1 },
+  oldest: { createdAt: 1, _id: 1 },
+  "name-asc": { originalName: 1, _id: 1 },
+  "name-desc": { originalName: -1, _id: -1 },
+  "size-desc": { size: -1, _id: -1 },
+  "size-asc": { size: 1, _id: 1 },
 };
 
 export function escapeRegex(input: string): string {

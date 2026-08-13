@@ -94,17 +94,19 @@ $goneList = Invoke-RestMethod -Uri "$base/api/trash?limit=20" -WebSession $sessi
 if ($goneList.items | Where-Object { $_.id -eq $media.id }) { throw "FAIL permanent delete" }
 Write-Output "11. permanent delete ok (DB record removed)"
 
-# Verify Cloudinary destroy actually removed the asset.
+# Verify Cloudinary destroy actually removed the asset. All app assets are
+# type=authenticated — check THAT type (checking /upload silently passes: the
+# authenticated asset never appears there, learned the hard way in Phase 17).
 $envFile = Join-Path (Get-Location) ".env.local"
 $env = @{}
 foreach ($line in Get-Content $envFile) {
   $m = [regex]::Match($line, "^([A-Z_]+)=(.+)$")
   if ($m.Success) { $env[$m.Groups[1].Value] = $m.Groups[2].Value }
 }
-$res = Invoke-RestMethod -Uri "https://api.cloudinary.com/v1_1/$($env.CLOUDINARY_CLOUD_NAME)/resources/image/upload?prefix=$($sig.folder)&max_results=500" -Headers @{ "Authorization" = "Basic $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($env.CLOUDINARY_API_KEY):$($env.CLOUDINARY_API_SECRET)")))" }
+$res = Invoke-RestMethod -Uri "https://api.cloudinary.com/v1_1/$($env.CLOUDINARY_CLOUD_NAME)/resources/image/authenticated?prefix=$($sig.folder)&max_results=500" -Headers @{ "Authorization" = "Basic $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($env.CLOUDINARY_API_KEY):$($env.CLOUDINARY_API_SECRET)")))" }
 $found = $res.resources | Where-Object { $_.public_id -eq $sig.public_id }
 if ($found) { throw "FAIL asset still exists on Cloudinary after destroy" }
-Write-Output "12. Cloudinary destroy verified (asset absent)"
+Write-Output "12. Cloudinary destroy verified (asset absent from authenticated)"
 
 Remove-Item $tmp -ErrorAction SilentlyContinue
 Write-Output "E2E UPLOAD: ALL PASS"

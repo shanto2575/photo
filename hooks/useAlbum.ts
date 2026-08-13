@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { mergeMediaItems, prependMediaItem } from "@/hooks/useMedia";
 import type { AlbumItem } from "@/types/album";
 import type { MediaItem } from "@/types/media";
 
@@ -15,10 +16,15 @@ export function useAlbum(albumId: string, pageSize = 40) {
   const [page, setPage] = useState(1);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const inFlight = useRef(false);
+  // Same strategy as useMedia: replace loads always proceed and supersede
+  // older requests; append (infinite scroll) is dropped while a flight is
+  // active; superseded payloads are discarded. Keeps gallery state unique.
+  const reqSeq = useRef(0);
 
   const loadPage = useCallback(
     async (p: number, replace: boolean) => {
-      if (inFlight.current) return;
+      if (inFlight.current && !replace) return;
+      const seq = ++reqSeq.current;
       inFlight.current = true;
       setLoading(true);
       try {
@@ -30,18 +36,23 @@ export function useAlbum(albumId: string, pageSize = 40) {
           total: number;
           hasMore: boolean;
         };
+        if (seq !== reqSeq.current) return; // superseded — drop the payload
         setAlbum(data.album);
-        setItems((prev) => (replace ? data.items : [...prev, ...data.items]));
+        setItems((prev) => mergeMediaItems(prev, data.items, replace));
         setTotal(data.total);
         setHasMore(data.hasMore);
         setPage(p);
         setError(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load album");
-      } finally {
-        inFlight.current = false;
-        setLoading(false);
         setInitialLoading(false);
+      } catch (err) {
+        if (seq !== reqSeq.current) return;
+        setError(err instanceof Error ? err.message : "Failed to load album");
+        setInitialLoading(false);
+      } finally {
+        if (seq === reqSeq.current) {
+          inFlight.current = false;
+          setLoading(false);
+        }
       }
     },
     [albumId, pageSize],
@@ -78,8 +89,9 @@ export function useAlbum(albumId: string, pageSize = 40) {
   }, []);
 
   const prepend = useCallback((media: MediaItem) => {
-    setItems((prev) => (prev.some((m) => m.id === media.id) ? prev : [media, ...prev]));
+    setItems((prev) => prependMediaItem(prev, media));
     setTotal((t) => t + 1);
+    setAlbum((prev) => (prev ? { ...prev, itemCount: prev.itemCount + 1 } : prev));
   }, []);
 
   const toggleFavorite = useCallback(async (mediaId: string) => {

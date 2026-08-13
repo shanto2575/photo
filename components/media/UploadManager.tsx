@@ -22,13 +22,17 @@ export function UploadManager({
   onUploaded,
   className,
   inputRefOverride,
+  albumId,
 }: {
   onUploaded?: (media: MediaItem) => void;
   className?: string;
   inputRefOverride?: React.RefObject<HTMLInputElement | null>;
+  /** When set, media uploaded through this manager is attached to the album. */
+  albumId?: string;
 }) {
   const { stats, addFiles, retryItem, retryAll, removeItem, clearCompleted } = useUpload(
     onUploaded,
+    albumId,
   );
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);

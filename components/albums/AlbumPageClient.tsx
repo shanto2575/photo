@@ -15,6 +15,7 @@ import { EditAlbumDialog } from "@/components/albums/EditAlbumDialog";
 import { useAlbum } from "@/hooks/useAlbum";
 import { useMediaViewer } from "@/hooks/useMediaViewer";
 import { useSelection } from "@/hooks/useSelection";
+import { useSequentialDownload } from "@/hooks/useSequentialDownload";
 import type { AlbumItem } from "@/types/album";
 import type { MediaItem } from "@/types/media";
 
@@ -43,6 +44,7 @@ export function AlbumPageClient({ albumId }: { albumId: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busyAction, setBusyAction] = useState<"download" | "delete" | "remove" | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const { download: downloadQueue, progress: downloadProgress } = useSequentialDownload();
 
   const onViewerFavorite = useCallback(
     (item: MediaItem) => {
@@ -65,26 +67,20 @@ export function AlbumPageClient({ albumId }: { albumId: string }) {
   const downloadAlbum = useCallback(async () => {
     setBusyAction("download");
     try {
-      const res = await fetch(`/api/albums/${albumId}/download`);
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        toast.error(body?.error ?? "Download failed");
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${(album?.name ?? "album").replace(/[^\w-]+/g, "-")}-${new Date()
-        .toISOString()
-        .slice(0, 10)}.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("Download started");
+      // Direct individual downloads, one at a time — never a ZIP.
+      await downloadQueue(items.map((item) => ({ id: item.id, name: item.originalName })));
     } finally {
       setBusyAction(null);
     }
-  }, [albumId, album?.name]);
+  }, [downloadQueue, items]);
+
+  const downloadSelection = useCallback(async () => {
+    const targets = [...selection.ids].map((id, i) => ({
+      id,
+      name: items.find((item) => item.id === id)?.originalName ?? `photo-${i + 1}`,
+    }));
+    await downloadQueue(targets);
+  }, [downloadQueue, selection.ids, items]);
 
   const renameAlbum = useCallback(
     async (id: string, name: string, description: string) => {
@@ -233,7 +229,7 @@ export function AlbumPageClient({ albumId }: { albumId: string }) {
         </div>
       </div>
 
-      <UploadManager onUploaded={prepend} inputRefOverride={uploadRef} />
+      <UploadManager onUploaded={prepend} inputRefOverride={uploadRef} albumId={albumId} />
 
       <MediaGrid
         items={items}
@@ -263,7 +259,8 @@ export function AlbumPageClient({ albumId }: { albumId: string }) {
             if (selection.count > 0) selection.clear();
             else selection.set(items.map((i) => i.id));
           }}
-          onDownloadZip={downloadAlbum}
+          onDownload={downloadSelection}
+          downloadProgress={downloadProgress}
           onFavorite={favoriteSelected}
           onDelete={trashSelected}
           onClear={selection.clear}

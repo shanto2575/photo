@@ -172,5 +172,11 @@ export async function destroyAsset(
   publicId: string,
   resourceType: "image" | "video",
 ): Promise<void> {
-  await cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
+  // Without type: "authenticated", the SDK targets the "upload" type and
+  // silently returns { result: "not found" } — the bytes would never be
+  // deleted. Verified against the real account.
+  await cloudinary.uploader.destroy(publicId, {
+    resource_type: resourceType,
+    type: "authenticated",
+  });
 }

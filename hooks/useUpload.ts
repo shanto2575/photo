@@ -106,7 +106,7 @@ function uploadWithProgress(
   });
 }
 
-export function useUpload(onUploaded?: (media: MediaItem) => void) {
+export function useUpload(onUploaded?: (media: MediaItem) => void, albumId?: string) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
   const itemsRef = useRef<UploadItem[]>([]);
@@ -180,6 +180,7 @@ export function useUpload(onUploaded?: (media: MediaItem) => void) {
             publicId: cloudRes.public_id,
             type: signature.resource_type,
             originalName: item.file.name,
+            ...(albumId ? { albumId } : {}),
           }),
         });
         if (signal.aborted) return;
@@ -202,7 +203,7 @@ export function useUpload(onUploaded?: (media: MediaItem) => void) {
         signal.abort = null;
       }
     },
-    [patchItem],
+    [patchItem, albumId],
   );
 
   const processQueue = useCallback(async () => {

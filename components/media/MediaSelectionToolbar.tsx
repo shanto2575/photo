@@ -4,11 +4,12 @@ import { useState } from "react";
 import { Download, FolderMinus, FolderPlus, Heart, Loader2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import type { DownloadProgress } from "@/hooks/useSequentialDownload";
 
 export function MediaSelectionToolbar({
   count,
   onSelectAll,
-  onDownloadZip,
+  onDownload,
   onFavorite,
   onDelete,
   onClear,
@@ -16,10 +17,11 @@ export function MediaSelectionToolbar({
   canSelectAll,
   onAddToAlbum,
   onRemoveFromAlbum,
+  downloadProgress,
 }: {
   count: number;
   onSelectAll: () => void;
-  onDownloadZip: () => Promise<void>;
+  onDownload: () => Promise<void>;
   onFavorite: () => Promise<void>;
   onDelete: () => Promise<void>;
   onClear: () => void;
@@ -29,6 +31,8 @@ export function MediaSelectionToolbar({
   onAddToAlbum?: () => void;
   /** Album page only: removes selection from the current album. */
   onRemoveFromAlbum?: () => void;
+  /** Live multi-download status (sequential, per-file); null while idle. */
+  downloadProgress?: DownloadProgress | null;
 }) {
   const [busy, setBusy] = useState<"download" | "favorite" | "delete" | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -94,14 +98,16 @@ export function MediaSelectionToolbar({
         size="sm"
         className="h-8"
         disabled={busy !== null}
-        onClick={() => void run("download", onDownloadZip)}
+        onClick={() => void run("download", onDownload)}
       >
         {busy === "download" ? (
           <Loader2 className="mr-1 h-4 w-4 animate-spin" />
         ) : (
           <Download className="mr-1 h-4 w-4" />
         )}
-        Download
+        {busy === "download" && downloadProgress && downloadProgress.total > 1
+          ? `Downloading ${downloadProgress.done + 1}/${downloadProgress.total}`
+          : "Download"}
       </Button>
 
       <Button

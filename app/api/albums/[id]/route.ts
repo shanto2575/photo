@@ -32,8 +32,10 @@ async function coverForAlbum(album: AlbumDoc): Promise<Pick<MediaDoc, "publicId"
     const doc = await Media.findById(album.coverMediaId).select("publicId type").lean().exec();
     if (doc) return doc;
   }
+  // `_id` tie-breaker keeps the latest membership deterministic when several
+  // were added in the same millisecond (insertMany batches).
   const latest = await AlbumMedia.findOne({ albumId: album._id })
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .select("mediaId")
     .lean()
     .exec();
@@ -59,9 +61,12 @@ export async function GET(
   const page = Math.max(1, Number(url.searchParams.get("page") ?? 1) || 1);
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? 40) || 40));
 
+  // `_id` tie-breaker: memberships inserted in the same millisecond (batch
+  // add) must still paginate deterministically — a bare createdAt sort could
+  // straddle page boundaries, duplicating a media key on the album page.
   const [memberships, total] = await Promise.all([
     AlbumMedia.find({ albumId: album._id })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .select("mediaId")

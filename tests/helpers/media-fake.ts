@@ -45,6 +45,7 @@ export interface FakeMediaStore {
   reset: () => void;
   seed: (overrides?: Partial<FakeMediaDoc>) => FakeMediaDoc;
   findOne: (filter: Filter) => Promise<FakeMediaDoc | null>;
+  findById: (id: string) => { select: (fields: string) => { lean: () => { exec: () => Promise<FakeMediaDoc | null> } } };
   findOneAndUpdate: (
     filter: Filter,
     update: { $set?: Record<string, unknown> },
@@ -125,12 +126,17 @@ function queryFactory(run: () => FakeMediaDoc[]): FakeQuery {
     exec: () => {
       let out = run();
       if (sortSpec) {
-        const [key, dir] = Object.entries(sortSpec)[0] ?? [];
+        // MongoDB semantics: compare every key of the spec in order, so a
+        // `_id` tie-breaker (deterministic pagination) is honored too.
+        const keys = Object.entries(sortSpec);
         out = [...out].sort((a, b) => {
-          const av = cmpVal((a as unknown as Record<string, unknown>)[key]);
-          const bv = cmpVal((b as unknown as Record<string, unknown>)[key]);
-          const cmp = av < bv ? -1 : av > bv ? 1 : 0;
-          return cmp * (dir as number);
+          for (const [key, dir] of keys) {
+            const av = cmpVal((a as unknown as Record<string, unknown>)[key]);
+            const bv = cmpVal((b as unknown as Record<string, unknown>)[key]);
+            const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+            if (cmp !== 0) return cmp * (dir as number);
+          }
+          return 0;
         });
       }
       if (skipN > 0) out = out.slice(skipN);
@@ -181,6 +187,13 @@ export function makeFakeMedia(): FakeMediaStore {
       return doc;
     },
     findOne: async (filter) => docs.find((d) => matches(d, filter)) ?? null,
+    findById: (id: string) => ({
+      select: () => ({
+        lean: () => ({
+          exec: async () => docs.find((d) => d._id === id) ?? null,
+        }),
+      }),
+    }),
     findOneAndUpdate: async (filter, update) => {
       const doc = docs.find((d) => matches(d, filter)) ?? null;
       if (!doc) return null;

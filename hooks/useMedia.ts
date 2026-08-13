@@ -11,6 +11,29 @@ interface UseMediaOptions {
   enabled?: boolean;
 }
 
+/**
+ * Merge a freshly fetched page into the item list. Idempotent: duplicates
+ * inside a page and across the previous list are dropped (first occurrence
+ * wins), so pagination overlap can never produce a duplicate gallery key.
+ */
+export function mergeMediaItems(
+  prev: MediaItem[],
+  incoming: MediaItem[],
+  replace: boolean,
+): MediaItem[] {
+  const seen = new Set<string>();
+  return (replace ? incoming : [...prev, ...incoming]).filter((m) => {
+    if (seen.has(m.id)) return false;
+    seen.add(m.id);
+    return true;
+  });
+}
+
+/** Insert a freshly uploaded item at the front — never twice (idempotent). */
+export function prependMediaItem(items: MediaItem[], media: MediaItem): MediaItem[] {
+  return items.some((m) => m.id === media.id) ? items : [media, ...items];
+}
+
 export function useMedia(filters: MediaQuery, opts: UseMediaOptions = {}) {
   const pageSize = opts.pageSize ?? filters.limit ?? 40;
   const endpoint = opts.endpoint ?? "/api/media";
@@ -50,7 +73,7 @@ export function useMedia(filters: MediaQuery, opts: UseMediaOptions = {}) {
         if (!res.ok) throw new Error(`Failed to load media (HTTP ${res.status})`);
         const data = (await res.json()) as MediaListResponse;
         if (seq !== reqSeq.current) return; // superseded — drop the payload
-        setItems((prev) => (replace ? data.items : [...prev, ...data.items]));
+        setItems((prev) => mergeMediaItems(prev, data.items, replace));
         setTotal(data.total);
         setHasMore(data.hasMore);
         setPage(p);
@@ -118,9 +141,7 @@ export function useMedia(filters: MediaQuery, opts: UseMediaOptions = {}) {
   }, []);
 
   const prepend = useCallback((media: MediaItem) => {
-    setItems((prev) =>
-      prev.some((m) => m.id === media.id) ? prev : [media, ...prev],
-    );
+    setItems((prev) => prependMediaItem(prev, media));
     setTotal((t) => t + 1);
   }, []);
 

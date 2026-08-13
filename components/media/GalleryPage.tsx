@@ -19,6 +19,7 @@ import { AddToAlbumDialog } from "@/components/albums/AddToAlbumDialog";
 import { useMedia } from "@/hooks/useMedia";
 import { useMediaViewer } from "@/hooks/useMediaViewer";
 import { useSelection } from "@/hooks/useSelection";
+import { useSequentialDownload } from "@/hooks/useSequentialDownload";
 import type { MediaItem, MediaQuery, MediaSort } from "@/types/media";
 
 const SORT_LABELS: { value: MediaSort; label: string }[] = [
@@ -125,25 +126,22 @@ function GalleryPageInner({
     selection.set(data.ids);
   }, [queryKey, selection, endpoint]);
 
-  const downloadZip = useCallback(async () => {
-    const res = await fetch("/api/media/bulk-download", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: [...selection.ids] }),
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      toast.error(body?.error ?? "Download failed");
-      return;
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `media-${new Date().toISOString().slice(0, 10)}.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, [selection.ids]);
+  const { download: downloadSelected, progress: downloadProgress } = useSequentialDownload();
+
+  // Selection only stores ids; resolve display names from the loaded page.
+  const nameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items) map.set(item.id, item.originalName);
+    return map;
+  }, [items]);
+
+  const downloadSelection = useCallback(async () => {
+    const targets = [...selection.ids].map((id, i) => ({
+      id,
+      name: nameById.get(id) ?? `photo-${i + 1}`,
+    }));
+    await downloadSelected(targets);
+  }, [selection.ids, nameById, downloadSelected]);
 
   const favoriteSelected = useCallback(async () => {
     const res = await fetch("/api/media/bulk-favorite", {
@@ -245,7 +243,8 @@ function GalleryPageInner({
           allSelected={total > 0 && selection.count >= total}
           canSelectAll={total > 0}
           onSelectAll={() => void selectAll()}
-          onDownloadZip={downloadZip}
+          onDownload={downloadSelection}
+          downloadProgress={downloadProgress}
           onFavorite={favoriteSelected}
           onDelete={deleteSelected}
           onClear={selection.clear}

@@ -1,5 +1,6 @@
-# Phase 5 video upload + ZIP verification (real Cloudinary bytes).
-# Precondition: scripts/e2e-upload.ps1 passed (logic identical, video + zip here).
+# Phase 5 video upload + direct-download verification (real Cloudinary bytes).
+# Replaces the old ZIP checks: downloads are now individual original files only.
+# Precondition: scripts/e2e-upload.ps1 passed (logic identical, video + downloads here).
 # Needs: $env:TEMP\dog.mp4 (demo video, downloaded by a prior step).
 $ErrorActionPreference = "Stop"
 $base = "http://localhost:3000"
@@ -66,15 +67,16 @@ $vidUrl = curl.exe -s -o NUL -w "%{http_code}" $video.url
 if ($vidUrl -ne "200") { throw "FAIL video URL HTTP $vidUrl" }
 Write-Output "7. video original renders 200"
 
-# Upload 2 REAL tiny images for the ZIP test (seeds are DB-only, no Cloudinary bytes).
+# Upload 2 REAL tiny images for the multi-download test (seeds are DB-only, no Cloudinary bytes).
 $tinyB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 $tinyPath = Join-Path $env:TEMP "mv-e2e-tiny.png"
 [IO.File]::WriteAllBytes($tinyPath, [Convert]::FromBase64String($tinyB64))
+$tinySize = (Get-Item $tinyPath).Length
 $ids = @($videoId)
 foreach ($name in @("mv-e2e-a.png", "mv-e2e-b.png")) {
   $isign = Invoke-RestMethod -Uri "$base/api/media/upload/sign" -Method Post `
     -WebSession $session -Headers @{ "Content-Type" = "application/json" } `
-    -Body (@{ originalName = $name; size = 70; count = 3 } | ConvertTo-Json)
+    -Body (@{ originalName = $name; size = $tinySize; count = 3 } | ConvertTo-Json)
   $is = $isign.signature
   $iup = curl.exe -s -X POST "https://api.cloudinary.com/v1_1/$($is.cloud_name)/image/upload" `
     -F "file=@$tinyPath" `
@@ -94,30 +96,36 @@ foreach ($name in @("mv-e2e-a.png", "mv-e2e-b.png")) {
 }
 Write-Output "8. registered 2 real tiny images (ids: $($ids -join ', '))"
 
-# Bulk ZIP: video + 2 real images -> real ZIP bytes with original filenames.
-$body = @{ ids = $ids } | ConvertTo-Json
-$zipPath = Join-Path $env:TEMP "mv-e2e.zip"
-$zipResp = Invoke-WebRequest -Uri "$base/api/media/bulk-download" -Method Post `
-  -WebSession $session -Headers @{ "Content-Type" = "application/json" } `
-  -Body $body -UseBasicParsing -TimeoutSec 180
-if ($zipResp.StatusCode -ne 200) { throw "FAIL zip HTTP $($zipResp.StatusCode)" }
-[IO.File]::WriteAllBytes($zipPath, $zipResp.Content)
-$zipSize = (Get-Item $zipPath).Length
-$zipMagic = [BitConverter]::ToString(([IO.File]::ReadAllBytes($zipPath))[0..3])
-if ($zipMagic -notmatch "50-4B") { throw "FAIL not a zip: magic $zipMagic" }
-Write-Output "9. ZIP downloaded: $zipSize bytes (magic $zipMagic)"
+# Direct downloads: every media item downloads individually through the server
+# (never a ZIP) with its original name in Content-Disposition and exact bytes.
+function Assert-DirectDownload([string]$id, [string]$expectedName, [long]$expectedSize) {
+  $dl = Invoke-WebRequest -Uri "$base/api/media/$id/download" `
+    -WebSession $session -UseBasicParsing -TimeoutSec 180
+  if ($dl.StatusCode -ne 200) { throw "FAIL download HTTP $($dl.StatusCode)" }
+  if ($dl.Headers["Content-Disposition"] -notmatch [regex]::Escape($expectedName)) {
+    throw "FAIL filename missing: $expectedName ($($dl.Headers['Content-Disposition']))"
+  }
+  if ($dl.Headers["Content-Type"] -eq "application/zip") { throw "FAIL zip content-type" }
+  if ($dl.Content.Length -ne $expectedSize) {
+    throw "FAIL size mismatch: got $($dl.Content.Length), expected $expectedSize ($expectedName)"
+  }
+  Write-Output "   ok: $expectedName -> $($dl.Content.Length) bytes, attachment"
+}
 
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
-$names = @($zip.Entries | ForEach-Object { $_.Name })
-Write-Output "10. ZIP entries: $($names -join ', ')"
-if (($zip.Entries | Where-Object { $_.Length -eq $size }).Count -lt 1) { throw "FAIL video not in zip at original size" }
-if (($names | Where-Object { $_ -eq "dog.mp4" }).Count -lt 1) { throw "FAIL dog.mp4 missing from zip" }
-if (($names | Where-Object { $_ -eq "mv-e2e-a.png" }).Count -lt 1) { throw "FAIL mv-e2e-a.png missing" }
-if (($names | Where-Object { $_ -eq "mv-e2e-b.png" }).Count -lt 1) { throw "FAIL mv-e2e-b.png missing" }
-$zip.Dispose()
+Write-Output "9. single downloads (each original, byte-for-byte):"
+Assert-DirectDownload $videoId "dog.mp4" $size
+Assert-DirectDownload $ids[1] "mv-e2e-a.png" $tinySize
+Assert-DirectDownload $ids[2] "mv-e2e-b.png" $tinySize
 
-# Album ZIP reuses the same path (Phase 9) — create album, add media, download.
+# Multi-select download = the same single-file endpoint, one call per item
+# (the UI runs this queue sequentially; no ZIP server-side).
+Write-Output "10. multi-select downloads (sequential, per-file):"
+foreach ($id in $ids) {
+  $info = $list2.items | Where-Object { $_.id -eq $id }
+  Assert-DirectDownload $id $info.originalName $info.size
+}
+
+# Album download: same per-file endpoint for the album's items (Phase 9).
 $album = Invoke-RestMethod -Uri "$base/api/albums" -Method Post `
   -WebSession $session -Headers @{ "Content-Type" = "application/json" } `
   -Body (@{ name = "e2e-album"; description = "e2e test" } | ConvertTo-Json)
@@ -127,14 +135,11 @@ foreach ($id in $ids) {
     -WebSession $session -Headers @{ "Content-Type" = "application/json" } `
     -Body (@{ mediaIds = @($id) } | ConvertTo-Json) | Out-Null
 }
-$albumZip = Join-Path $env:TEMP "mv-e2e-album.zip"
-$albumResp = Invoke-WebRequest -Uri "$base/api/albums/$albumId/download" `
-  -WebSession $session -UseBasicParsing -TimeoutSec 180
-if ($albumResp.StatusCode -ne 200) { throw "FAIL album zip HTTP $($albumResp.StatusCode)" }
-[IO.File]::WriteAllBytes($albumZip, $albumResp.Content)
-$albumMagic = [BitConverter]::ToString(([IO.File]::ReadAllBytes($albumZip))[0..3])
-if ($albumMagic -notmatch "50-4B") { throw "FAIL album zip magic $albumMagic" }
-Write-Output "11. album ZIP ok ($(Get-Item $albumZip).Length bytes)"
+Write-Output "11. album downloads (direct, per-item):"
+foreach ($id in $ids) {
+  $info = $list2.items | Where-Object { $_.id -eq $id }
+  Assert-DirectDownload $id $info.originalName $info.size
+}
 
 # Cleanup: delete album + permanent-delete all created media (asset destroyed).
 Invoke-RestMethod -Uri "$base/api/albums/$albumId" -Method Delete -WebSession $session | Out-Null
@@ -143,6 +148,6 @@ foreach ($id in $ids) {
   Invoke-RestMethod -Uri "$base/api/trash/$id" -Method Delete -WebSession $session | Out-Null
 }
 npx.cmd tsx --tsconfig scripts/tsconfig.json scripts/clean-seed.ts | Out-Null
-Remove-Item $zipPath, $albumZip, $tmpVideo, $tinyPath -ErrorAction SilentlyContinue
+Remove-Item $tmpVideo, $tinyPath -ErrorAction SilentlyContinue
 Write-Output "12. cleanup done"
-Write-Output "E2E VIDEO+ZIP: ALL PASS"
+Write-Output "E2E VIDEO+DOWNLOAD: ALL PASS"

@@ -24,7 +24,7 @@ async function buildAlbumCards(albums: AlbumDoc[]): Promise<AlbumItem[]> {
 
   const [memberships, countRows] = await Promise.all([
     AlbumMedia.find({ albumId: { $in: albumIds } })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .select("albumId mediaId")
       .lean()
       .exec(),
