@@ -17,8 +17,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "MediaVault",
-    template: "%s | MediaVault",
+    default: "Memories",
+    template: "%s |Memories",
   },
   description:
     "Store, organize, view and download your personal photos and videos.",
