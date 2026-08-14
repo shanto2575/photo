@@ -5,7 +5,7 @@ import { getMongoClient, getMongoDb } from "@/lib/mongodb";
 import { storageLimitBytes } from "@/lib/config";
 
 export const auth = betterAuth({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
   secret: process.env.AUTH_SECRET,
   database: mongodbAdapter(getMongoDb(), { client: getMongoClient() }),
   user: {

@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { LayoutGrid, Sparkles } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -184,36 +185,53 @@ function GalleryPageInner({
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
-          {total > 0 && (
-            <p className="text-sm text-muted-foreground">
-              {total} item{total === 1 ? "" : "s"}
-            </p>
+      {/* Modern Stylish Header Banner */}
+      <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card/90 via-card/50 to-primary/5 p-6 md:p-8 backdrop-blur-xl shadow-sm transition-all">
+        <div className="absolute -right-12 -top-12 size-48 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
+
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-inner border border-primary/20">
+              <LayoutGrid className="size-7" />
+            </div>
+            <div className="flex flex-col gap-1 min-w-0">
+              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight truncate text-foreground">
+                {heading}
+              </h1>
+              {total > 0 && (
+                <div className="flex items-center gap-2 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary/80 px-3 py-1 text-xs font-medium text-secondary-foreground shadow-xs border border-border/40">
+                    <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+                    {total} item{total === 1 ? "" : "s"}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {toolbar && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Select value={sort} onValueChange={(v) => setSort(v as MediaSort)}>
+                <SelectTrigger className="h-11 w-48 rounded-2xl bg-background/50 border-border/60 font-medium text-sm shadow-sm transition-all hover:bg-secondary/40">
+                  <SelectValue placeholder="Sort" />
+                </SelectTrigger>
+                <SelectContent className="rounded-2xl border-border/60 shadow-xl">
+                  {SORT_LABELS.map((s) => (
+                    <SelectItem key={s.value} value={s.value} className="rounded-xl font-medium cursor-pointer">
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
         </div>
-
-        {toolbar && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={sort} onValueChange={(v) => setSort(v as MediaSort)}>
-              <SelectTrigger className="h-9 w-44">
-                <SelectValue placeholder="Sort" />
-              </SelectTrigger>
-              <SelectContent>
-                {SORT_LABELS.map((s) => (
-                  <SelectItem key={s.value} value={s.value}>
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
       </div>
 
       {toolbar && (
-        <MediaFilters value={query} onChange={setFilters} showTypeTabs={showTypeTabs} />
+        <div className="rounded-2xl border border-border/40 bg-card/40 p-2 backdrop-blur-xl shadow-xs">
+          <MediaFilters value={query} onChange={setFilters} showTypeTabs={showTypeTabs} />
+        </div>
       )}
 
       <UploadManager onUploaded={prepend} inputRefOverride={uploadRef} />

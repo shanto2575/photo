@@ -32,10 +32,10 @@ export function AlbumGrid({
       {items.map((album) => (
         <AlbumCard key={album.id} album={album} />
       ))}
-      <Button variant="outline" onClick={onEmptyAction} className="aspect-square flex-col gap-2 text-muted-foreground">
+      {/* <Button variant="outline" onClick={onEmptyAction} className="aspect-square flex-col gap-2 text-muted-foreground">
         <FolderPlus className="h-6 w-6" />
         New album
-      </Button>
+      </Button> */}
     </div>
   );
 }

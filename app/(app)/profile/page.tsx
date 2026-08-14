@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LogOut } from "lucide-react";
+import { LogOut, User, Lock, HardDrive, Calendar, ShieldCheck, ShieldAlert } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -130,77 +130,114 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 pb-10">
+      {/* Page Header */}
+      <div className="flex flex-col gap-1.5">
+        <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
         <p className="text-sm text-muted-foreground">
-          Manage your account information.
+          Manage your account information, security, and credentials.
         </p>
       </div>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center gap-4">
-          <Avatar className="size-16">
-            <AvatarFallback className="text-lg">{initials}</AvatarFallback>
-          </Avatar>
-          <div className="min-w-0">
-            <CardTitle className="truncate">{user.name}</CardTitle>
-            <CardDescription className="truncate">{user.email}</CardDescription>
+      {/* Main User Info Card */}
+      <Card className="border-border/50 shadow-sm transition-all hover:shadow-md">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
+          <div className="flex items-center gap-4">
+            <Avatar className="size-16 ring-2 ring-primary/10">
+              <AvatarFallback className="bg-primary/5 text-primary text-lg font-semibold">{initials}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2">
+                <CardTitle className="truncate text-xl">{user.name}</CardTitle>
+                {user.emailVerified ? (
+                  <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border-0 gap-1">
+                    <ShieldCheck className="size-3.5" /> Verified
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border-0 gap-1">
+                    <ShieldAlert className="size-3.5" /> Unverified
+                  </Badge>
+                )}
+              </div>
+              <CardDescription className="truncate">{user.email}</CardDescription>
+            </div>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-lg border p-4">
-            <p className="text-sm text-muted-foreground">Storage Used</p>
-            <p className="mt-1 text-lg font-medium tabular-nums">
+        <CardContent className="grid gap-4 sm:grid-cols-2 pt-2">
+          <div className="rounded-xl border border-border/70 bg-muted/30 p-4 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              <HardDrive className="size-3.5 text-primary" />
+              <span>Storage Used</span>
+            </div>
+            <p className="text-lg font-semibold tabular-nums text-foreground">
               {formatBytes(storage?.used ?? 0)}
-              <span className="text-sm text-muted-foreground">
-                {" "}
+              <span className="text-xs font-normal text-muted-foreground ml-1">
                 / {formatBytes(storage?.limit ?? 0)}
               </span>
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {storage ? `${storage.percent}% · Images ${formatBytes(storage.images)} · Videos ${formatBytes(storage.videos)}` : "…"}
+            <p className="text-xs text-muted-foreground pt-0.5">
+              {storage ? `${storage.percent}% · Images ${formatBytes(storage.images)} · Videos ${formatBytes(storage.videos)}` : "Loading storage info…"}
             </p>
           </div>
-          <div className="rounded-lg border p-4">
-            <p className="text-sm text-muted-foreground">Member Since</p>
-            <p className="mt-1 text-lg font-medium">
+
+          <div className="rounded-xl border border-border/70 bg-muted/30 p-4 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              <Calendar className="size-3.5 text-primary" />
+              <span>Member Since</span>
+            </div>
+            <p className="text-lg font-semibold text-foreground">
               {new Date(user.createdAt).toLocaleDateString(undefined, {
                 year: "numeric",
                 month: "long",
                 day: "numeric",
               })}
             </p>
+            <p className="text-xs text-muted-foreground pt-0.5">
+              Active account status
+            </p>
           </div>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Edit Profile</CardTitle>
-          <CardDescription>Update your display name.</CardDescription>
+      {/* Edit Profile Card */}
+      <Card className="border-border/50 shadow-sm transition-all hover:shadow-md">
+        <CardHeader className="flex flex-row items-center gap-3 pb-4">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <User className="size-5" />
+          </div>
+          <div>
+            <CardTitle className="text-lg">Edit Profile</CardTitle>
+            <CardDescription>Update your public display name.</CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="profile-name">Name</Label>
+            <Label htmlFor="profile-name">Display Name</Label>
             <Input
               id="profile-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              className="max-w-md"
             />
           </div>
-          <Button onClick={handleSaveName} disabled={savingName || editingName}>
-            {savingName ? "Saving..." : "Save Changes"}
+          <Button onClick={handleSaveName} disabled={savingName || editingName} className="shadow-xs">
+            {savingName ? "Saving changes..." : "Save Changes"}
           </Button>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Security</CardTitle>
-          <CardDescription>Change your account password.</CardDescription>
+      {/* Security Card */}
+      <Card className="border-border/50 shadow-sm transition-all hover:shadow-md">
+        <CardHeader className="flex flex-row items-center gap-3 pb-4">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Lock className="size-5" />
+          </div>
+          <div>
+            <CardTitle className="text-lg">Security</CardTitle>
+            <CardDescription>Change your account password securely.</CardDescription>
+          </div>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 max-w-md">
           <div className="space-y-2">
             <Label htmlFor="current-password">Current Password</Label>
             <Input
@@ -232,42 +269,44 @@ export default function ProfilePage() {
               onChange={(e) => setConfirmPassword(e.target.value)}
             />
             {passwordError && (
-              <p className="text-sm text-destructive">{passwordError}</p>
+              <p className="text-xs font-medium text-destructive mt-1">{passwordError}</p>
             )}
           </div>
           <Button
             onClick={handleChangePassword}
             disabled={changingPassword}
             variant="outline"
+            className="shadow-xs"
           >
-            {changingPassword ? "Changing..." : "Change Password"}
+            {changingPassword ? "Updating password..." : "Change Password"}
           </Button>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="flex items-center justify-between gap-4 py-6">
+      {/* Logout Card */}
+      <Card className="border-border/50 shadow-sm transition-all hover:shadow-md">
+        <CardContent className="flex items-center justify-between gap-4 py-5">
           <div>
-            <p className="font-medium">Logout</p>
-            <p className="text-sm text-muted-foreground">
-              End your current session.
+            <p className="font-semibold text-foreground">Sign out of session</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              End your active session securely on this device.
             </p>
           </div>
           <Dialog>
             <DialogTrigger asChild>
-              <Button variant="destructive" className="flex items-center gap-2">
+              <Button variant="destructive" size="sm" className="flex items-center gap-2 shadow-xs">
                 <LogOut className="size-4" aria-hidden="true" />
                 Logout
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Log out?</DialogTitle>
+                <DialogTitle>Log out of MediaVault?</DialogTitle>
                 <DialogDescription>
-                  You will need to log in again to access your media.
+                  You will need to re-authenticate with your credentials to access your secure files and storage.
                 </DialogDescription>
               </DialogHeader>
-              <DialogFooter>
+              <DialogFooter className="gap-2 sm:gap-0">
                 <DialogTrigger asChild>
                   <Button variant="outline">Cancel</Button>
                 </DialogTrigger>
@@ -281,10 +320,6 @@ export default function ProfilePage() {
           </Dialog>
         </CardContent>
       </Card>
-
-      <Badge variant="outline" className="w-fit">
-        Email verified: {user.emailVerified ? "Yes" : "No"}
-      </Badge>
     </div>
   );
 }

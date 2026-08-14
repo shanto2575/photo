@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlbumGrid } from "@/components/albums/AlbumGrid";
 import { CreateAlbumDialog } from "@/components/albums/CreateAlbumDialog";
@@ -12,20 +12,25 @@ export default function AlbumsPage() {
   const [creating, setCreating] = useState(false);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Albums</h1>
-          <p className="text-sm text-muted-foreground">Group your media into collections.</p>
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 pb-10">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-3xl font-bold tracking-tight">Albums</h1>
+          <p className="text-sm text-muted-foreground">
+            Group your photos and videos into custom collections.
+          </p>
         </div>
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus className="mr-1.5 h-4 w-4" />
+        <Button onClick={() => setCreating(true)} className="gap-2 shadow-xs">
+          <Plus className="size-4" />
           New album
         </Button>
       </div>
 
+      {/* Album Grid / Content */}
       <AlbumGrid items={items} loading={loading} onEmptyAction={() => setCreating(true)} />
 
+      {/* Dialog */}
       <CreateAlbumDialog
         open={creating}
         onOpenChange={setCreating}
