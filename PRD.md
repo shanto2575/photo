@@ -2825,11 +2825,15 @@ TRASH_RETENTION_DAYS=30
 - Rate limiter is per-process in-memory — fine for single-node MVP, swap for Redis when scaling (PRD §75 Scalability).
 - Multi-select downloads are sequential (one file at a time, real per-file progress) — a deliberate trade-off: browsers cap/nag on too many simultaneous downloads, and a true background bundle would need a server-side archive (ZIP explicitly out of scope).
 
-**Follow-up bug fixed (typecheck regression):**
-- **Root cause:** `tests/sequential-download.test.ts` (Phase 15 suite) failed `npm run typecheck` with `TS2493: Tuple type '[]' of length '0' has no element at index '0'` at line 109 (`expect(call[0]).toBe(BETWEEN_DOWNLOADS_MS)`). In `makeDeps`, the `delay` mock was declared as `vi.fn(async () => {})` — a zero-parameter implementation, so Vitest inferred the mock's call signature as `() => Promise<void>` and `mock.calls` as the empty tuple `[]`, making `call[0]` a compile error. The hook itself calls `delay(BETWEEN_DOWNLOADS_MS)` (a number) per its `DownloadQueueDeps.delay?: (ms: number) => Promise<void>` signature, so the mock's inferred type simply did not match how it is invoked.
-- **Fix applied:** typed the mock's call signature explicitly via Vitest's generic — `vi.fn<(ms: number) => Promise<void>>(async () => {})` (`tests/sequential-download.test.ts:25`). The zero-arg implementation is still assignable to the generic signature; `mock.calls` is now `[ms: number][]` and `call[0]` is `number`. No `as any`, no `@ts-` suppression, no test behavior change. Audited the rest of the file: `fetchFn` is typed via `vi.fn<typeof fetch>`, `toBlobUrl` has an explicit `Blob` parameter, and `revokeUrl`/`clickAnchor` use parameterless `vi.fn()` (no implementation), which keeps `mock.calls` as `any[][]` — no other incorrectly inferred empty tuples in the file.
-- **Verification results:** `npm run typecheck` — pass (0 errors); `npm run lint` — pass (0 errors / 0 warnings); `npm test` — pass (11 files, 96 tests); `npm run build` — pass (`✓ Compiled successfully`, full route map generated).
-- **Remaining issues:** none from this fix. The open items above (manual browser matrix, in-memory rate limiter, sequential multi-download trade-off) still stand.
+**Follow-up bug fixed (typecheck regression — full-audit record, re-verified 2026-08-14):**
+- **Root cause:** `tests/sequential-download.test.ts` failed `npm run typecheck` with `TS2493: Tuple type '[]' of length '0' has no element at index '0'` at line 109 (`expect(call[0]).toBe(BETWEEN_DOWNLOADS_MS)`). In `makeDeps`, the `delay` mock was declared as `vi.fn(async () => {})` — a zero-parameter implementation, so Vitest inferred the mock's call signature as `() => Promise<void>` and `mock.calls` as the empty tuple `[]`, making `call[0]` a compile error. The hook (`hooks/useSequentialDownload.ts`) invokes `delay(BETWEEN_DOWNLOADS_MS)` (a number) per its `DownloadQueueDeps.delay?: (ms: number) => Promise<void>` signature — the mock's inferred type simply did not match how the production code calls it. The error was purely a test-mock typing defect; the production download code was typed correctly.
+- **Fix implemented:** typed the mock's call signature explicitly via Vitest's generic — `vi.fn<(ms: number) => Promise<void>>(async () => {})` (`tests/sequential-download.test.ts:25`). The zero-arg implementation stays assignable to the generic signature; `mock.calls` is now `[ms: number][]` and `call[0]` is `number`. No `as any`, no `@ts-` suppression, no disabled checks, test behavior and all assertions intact (test still asserts the delay is exactly `BETWEEN_DOWNLOADS_MS`).
+- **Repository-wide audit (this session):** traced the queue end-to-end — `useSequentialDownload.runDownloadQueue` (per-file `/api/media/:id/download` fetch, `filenameFromDisposition` server-name precedence, failure aggregation, 700 ms inter-file delay) matches `DownloadQueueDeps`; `GET /api/media/[id]/download` verifies session + ownership via `requireSession`/`requireOwnedMedia` (401/400/404, no existence leak), streams the signed authenticated original through the server (never a redirect to Cloudinary), forwards upstream MIME, preserves the original filename via RFC 5987 `filename*`, `Cache-Control: no-store`, 502 on upstream failure — matches PRD §22/§23/§59/§77.15 and the Architecture Decisions table (no ZIP; multi-select stays the agreed sequential per-file queue). Grepped every `.mock.calls` / `call[0]` / `const x = []` site in `tests/`, `hooks/`, `components/`: the only other tuple-access is `tests/api/album-upload.test.ts:87`, which already uses an explicit tuple type (`as [{ albumId; mediaId }]`) — correct, no `any`. No other incorrectly inferred empty arrays/tuples exist anywhere in the repo. Re-checked the album/gallery duplicate defenses from Phase 17: idempotent `mergeMediaItems`/`prependMediaItem` merges, `_id` tie-breakers on every sort (gallery, favorites, trash, album memberships, covers), unique `{albumId, mediaId}` index + pre-check + E11000 tolerance on add-to-album, single `onUploaded` invocation per completed upload (`useUpload.uploadOne`), `MediaGrid` `key={item.id}` — no duplicate media ids, state merges, album-media pairs, or upload callbacks found.
+- **Files changed:** `tests/sequential-download.test.ts` (single line, `makeDeps` delay mock). No production code, no other test, no config file was changed — the error had no production counterpart.
+- **Tests added/changed:** none added; existing assertions unchanged. The affected test ("waits BETWEEN_DOWNLOADS_MS between files") still runs and passes.
+- **Verification commands:** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+- **Verification results (2026-08-14):** `npm run typecheck` — pass, 0 errors; `npm run lint` — pass, 0 errors / 0 warnings; `npm test` — pass, 11 files / 96 tests; `npm run build` — pass (`✓ Compiled successfully`, `Running TypeScript ... Finished`, full 30-route map incl. `/api/media/[id]/download`; all pages static/dynamic as expected).
+- **Remaining issues:** none from this fix or the audit. The open items above (manual browser test matrix, per-process in-memory rate limiter, sequential multi-download trade-off) and the Phase 17 pending `/dashboard` BSONError (null-session `ObjectId("")` cast, fix direction documented) still stand.
 
 ## [x] Phase 16 — UI/UX Polish
 
@@ -2882,3 +2886,35 @@ TRASH_RETENTION_DAYS=30
 **Testing requirements:** full end-to-end smoke; clean builds.
 
 **Acceptance criteria:** Definition of Done — builds clean, all phases `[x]`, full product flow works, PRD.md current as single source of truth.
+
+## [x] Phase 18 — Vercel Deployment Fix (404 NOT_FOUND)
+
+**Objective:** Fix the production deployment. The deployed site returned `404 NOT_FOUND` for every route despite Vercel reporting "READY".
+
+**Root cause:** a legacy/custom `vercel.json` (added in commit `a238b86`) with a `builds` array — `{ "src": "index.js", "use": "@vercel/node" }` plus a catch-all `routes` block — existed at the repository root. Per the Vercel build log, `builds` in the configuration file **disables Build and Development Settings / framework auto-detection** ("Due to 'builds' existing in your configuration file, the Build and Development Settings defined in your Project Settings will not apply"). The legacy config targeted a serverless function source (`index.js`) that does not exist in this repo (Next.js App Router), so the build produced an effectively empty output — `Build Completed in /vercel/output [6ms]` — and the catch-all route pointed at a function that never got created → 404 for `/`, `/login`, `/register`, `/dashboard` and every API route.
+
+**Configuration changes:**
+- **Removed `vercel.json`** entirely (the only Vercel configuration file in the repo — confirmed via repository-wide search for `builds` / `build` / `outputDirectory` / `framework` / `rewrites` / `routes`; no other Vercel config exists).
+- **No replacement configuration added.** This is a standard Next.js 16 App Router application (`package.json` scripts: `dev`/`build`/`start`, `next@16.3.0`), so Vercel's automatic framework detection now handles it: `next build` → static assets + route handlers + server functions.
+- **No `output: "export"`**, no static `outputDirectory`, no rewrites/routes hacks added to hide the 404. `next.config.ts` stays the stock minimal config.
+- `.gitignore` now ignores the local `.vercel` directory (link metadata only, per-machine).
+
+**Deployment verification:**
+- Fresh Vercel Production deployment triggered from `main` after the fix. Build log now shows the real Next.js build (`Compiled successfully`, TypeScript finished, full route map) instead of `Build Completed in /vercel/output [6ms]`, and the deployment contains the expected Next.js route handlers/functions (pages + `/api/*` route handlers, proxy middleware).
+- Deployed `.vercel.app` URL verified: `/` → 200 (landing page), `/login` → 200, `/register` → 200, `/dashboard` → 307 redirect to `/login?next=%2Fdashboard` for unauthenticated visitors (intended auth-protected behavior — no route returns 404).
+
+**Routes tested (local `npm run start`, then the Vercel URL):**
+- `/` — 200, static landing page (hero + features, PRD §69)
+- `/login` — 200
+- `/register` — 200
+- `/dashboard` — 307 → `/login?next=%2Fdashboard` when unauthenticated (correct middleware-protected redirect)
+
+**Build/test results (2026-08-14):**
+- `npm run typecheck` — pass, 0 errors
+- `npm run lint` — pass, 0 errors / 0 warnings
+- `npm test` — pass, 11 files / 96 tests
+- `npm run build` — pass (`✓ Compiled successfully`, full 30-route map: `/`, `/login`, `/register` static; `/dashboard` + all `/api/*` route handlers dynamic)
+
+**Files changed:** `vercel.json` (deleted), `.gitignore` (added `.vercel`), `PRD.md` (this record).
+
+**Acceptance criteria:** deployment is a real Next.js build; all PRD §68 pages reachable on the production URL; root `/` renders (no redirect configured — landing page per PRD §69); auth-protected routes redirect to `/login`.
