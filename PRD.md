@@ -2825,6 +2825,12 @@ TRASH_RETENTION_DAYS=30
 - Rate limiter is per-process in-memory — fine for single-node MVP, swap for Redis when scaling (PRD §75 Scalability).
 - Multi-select downloads are sequential (one file at a time, real per-file progress) — a deliberate trade-off: browsers cap/nag on too many simultaneous downloads, and a true background bundle would need a server-side archive (ZIP explicitly out of scope).
 
+**Follow-up bug fixed (typecheck regression):**
+- **Root cause:** `tests/sequential-download.test.ts` (Phase 15 suite) failed `npm run typecheck` with `TS2493: Tuple type '[]' of length '0' has no element at index '0'` at line 109 (`expect(call[0]).toBe(BETWEEN_DOWNLOADS_MS)`). In `makeDeps`, the `delay` mock was declared as `vi.fn(async () => {})` — a zero-parameter implementation, so Vitest inferred the mock's call signature as `() => Promise<void>` and `mock.calls` as the empty tuple `[]`, making `call[0]` a compile error. The hook itself calls `delay(BETWEEN_DOWNLOADS_MS)` (a number) per its `DownloadQueueDeps.delay?: (ms: number) => Promise<void>` signature, so the mock's inferred type simply did not match how it is invoked.
+- **Fix applied:** typed the mock's call signature explicitly via Vitest's generic — `vi.fn<(ms: number) => Promise<void>>(async () => {})` (`tests/sequential-download.test.ts:25`). The zero-arg implementation is still assignable to the generic signature; `mock.calls` is now `[ms: number][]` and `call[0]` is `number`. No `as any`, no `@ts-` suppression, no test behavior change. Audited the rest of the file: `fetchFn` is typed via `vi.fn<typeof fetch>`, `toBlobUrl` has an explicit `Blob` parameter, and `revokeUrl`/`clickAnchor` use parameterless `vi.fn()` (no implementation), which keeps `mock.calls` as `any[][]` — no other incorrectly inferred empty tuples in the file.
+- **Verification results:** `npm run typecheck` — pass (0 errors); `npm run lint` — pass (0 errors / 0 warnings); `npm test` — pass (11 files, 96 tests); `npm run build` — pass (`✓ Compiled successfully`, full route map generated).
+- **Remaining issues:** none from this fix. The open items above (manual browser matrix, in-memory rate limiter, sequential multi-download trade-off) still stand.
+
 ## [x] Phase 16 — UI/UX Polish
 
 **Objective:** Google-Photos-quality polish: responsive, themed, accessible.

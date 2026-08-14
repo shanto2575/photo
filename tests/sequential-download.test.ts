@@ -22,7 +22,7 @@ function makeDeps(overrides: { fetchFn?: typeof fetch } = {}) {
   const toBlobUrl = vi.fn((blob: Blob) => `blob:${blob.size}`);
   const revokeUrl = vi.fn();
   const clickAnchor = vi.fn();
-  const delay = vi.fn(async () => {});
+  const delay = vi.fn<(ms: number) => Promise<void>>(async () => {});
   return { fetchFn, toBlobUrl, revokeUrl, clickAnchor, delay };
 }
 
