@@ -118,12 +118,15 @@ export function useUpload(onUploaded?: (media: MediaItem) => void, albumId?: str
     onUploadedRef.current = onUploaded;
   }, [onUploaded]);
 
+  // `itemsRef` is the authoritative list, updated synchronously at the call
+  // site. It must NOT be mutated inside the setItems updater: React only
+  // invokes updaters eagerly when the fiber has no pending work, so the ref
+  // could lag behind (queue readers like processQueue would then miss
+  // freshly added items and leave them stuck in "queued" forever).
   const setItemsAll = useCallback((updater: (prev: UploadItem[]) => UploadItem[]) => {
-    setItems((prev) => {
-      const next = updater(prev);
-      itemsRef.current = next;
-      return next;
-    });
+    const next = updater(itemsRef.current);
+    itemsRef.current = next;
+    setItems(next);
   }, []);
 
   const patchItem = useCallback(
