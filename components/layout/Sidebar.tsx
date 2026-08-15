@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HardDrive, LogOut, Sparkles } from "lucide-react";
+import { Database, HardDrive, LogOut, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SidebarNav } from "@/components/layout/SidebarNav";
@@ -31,7 +31,7 @@ export function Sidebar() {
           className="group flex items-center gap-3 font-bold tracking-tight text-foreground transition-transform hover:scale-[1.02]"
         >
           <div className="flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-inner transition-transform group-hover:rotate-12">
-            <HardDrive className="size-5" aria-hidden="true" />
+            <Database className="size-5" aria-hidden="true" />
           </div>
           <div className="flex flex-col">
             <span className="text-lg font-extrabold tracking-tight flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 bg-clip-text text-transparent">
